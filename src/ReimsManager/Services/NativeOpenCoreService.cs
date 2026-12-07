@@ -1167,17 +1167,32 @@ internal static partial class NativeOpenCoreService
         Directory.CreateDirectory(stateDir);
 
         string listing = await NativeToolRunner.RunCheckedAsync(sevenZip, ["l", "-slt", fullIso], timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
-        File.WriteAllText(Path.Combine(inspection, "contents.txt"), listing, AtomicFileStore.Utf8NoBom);
-        string[] paths = listing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(l => l.StartsWith("Path = ", StringComparison.Ordinal))
-            .Select(l => l[7..])
-            .ToArray();
-        string? verPath = paths.FirstOrDefault(p => Regex.IsMatch(p.Replace('\\', '/'), @"(^|/)System/Library/CoreServices/SystemVersion\.plist$"));
-        string? bootPath = paths.FirstOrDefault(p => Regex.IsMatch(p.Replace('\\', '/'), @"(^|/)System/Library/CoreServices/boot\.efi$"));
-        if (verPath is null || bootPath is null)
-            throw new InvalidDataException("No installer SystemVersion.plist and boot.efi found; media has not been prepared.");
+        string listingPath = Path.Combine(inspection, "contents.txt");
+        File.WriteAllText(listingPath, listing, AtomicFileStore.Utf8NoBom);
 
-        await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", $"-o{inspection}", fullIso, verPath, bootPath], timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
+        const string bootSuffix = "/System/Library/CoreServices/boot.efi";
+        var files = Regex.Split(listing, @"\r?\n\r?\n").Select(record => {
+            string[] fields = record.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            string path = fields.FirstOrDefault(line => line.StartsWith("Path = ", StringComparison.Ordinal))?[7..] ?? "";
+            string size = fields.FirstOrDefault(line => line.StartsWith("Size = ", StringComparison.Ordinal))?[7..] ?? "";
+            return (Path: path, Normalized: "/" + path.Replace('\\', '/'), Nonempty: long.TryParse(size, out long bytes) && bytes > 0);
+        }).ToArray();
+        var pair = (
+            from boot in files
+            where boot.Nonempty && boot.Normalized.EndsWith(bootSuffix, StringComparison.OrdinalIgnoreCase)
+            let versionPath = boot.Normalized[..^"boot.efi".Length] + "SystemVersion.plist"
+            from version in files
+            where version.Nonempty && version.Normalized.Equals(versionPath, StringComparison.OrdinalIgnoreCase)
+            select (Boot: boot.Path, Version: version.Path)
+        ).FirstOrDefault();
+        if (pair.Boot is null)
+            throw new InvalidDataException($"7-Zip found no nonempty boot.efi and SystemVersion.plist pair in the same installer volume. Image listing: {listingPath}");
+
+        await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", "-spd", $"-o{inspection}", "--", fullIso, pair.Version, pair.Boot],
+            timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
+        if (new FileInfo(Path.Combine(inspection, "boot.efi")).Length == 0)
+            throw new InvalidDataException($"7-Zip extracted an empty boot.efi from {pair.Boot}. Image listing: {listingPath}");
+
         string inspectPy = NativeStatusService.ResolveScriptAssetPath("opencore/installer-media.py");
         string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", inspectPy, fullIso, inspection], cancellation: cancellation).ConfigureAwait(false);
         var mediaObj = JsonNode.Parse(mediaJson)!.AsObject();
