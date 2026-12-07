@@ -69,10 +69,12 @@ if ($pin.sources.Contains('libusb')) {
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $libusbPrefix 'reims-libusb-build.json') -Encoding utf8NoBOM
     # Root replaces PKG_CONFIG_PATH with its dist. Keep the pinned libusb
     # ahead of MSYS stock even after that replacement.
-    $pkg=Join-Path $libusbPrefix 'lib/pkgconfig'
+    $pkg=(Join-Path $libusbPrefix 'lib/pkgconfig').Replace('\','/')
     $env:PKG_CONFIG_PATH=$pkg
     $env:PKG_CONFIG_LIBDIR=($pkg,(Join-Path $MsysRoot 'ucrt64/lib/pkgconfig'),(Join-Path $MsysRoot 'ucrt64/share/pkgconfig')) -join ';'
-    Invoke-ReimsMsys 'test "$(pkg-config --variable=prefix libusb-1.0)" = "$(cygpath -m "$REIMS_LIBUSB_PREFIX")"'
+    $env:PKG_CONFIG_LIBDIR=$env:PKG_CONFIG_LIBDIR.Replace('\','/')
+    # Compare the selected file, since pkgconf can spell the same path differently.
+    Invoke-ReimsMsys 'set -e; expected="$(cygpath -au "$REIMS_LIBUSB_PREFIX")/lib/pkgconfig/libusb-1.0.pc"; actual="$(pkg-config --path libusb-1.0)"; if ! [[ -n "$actual" && "$(cygpath -au "$actual")" -ef "$expected" ]]; then echo "Expected libusb pkg-config file: $expected; selected: $actual" >&2; exit 1; fi'
     & "$PSScriptRoot/fetch-iphone-usb-driver.ps1" -ArchiveDirectory $downloads
     $driverPackage=Join-Path $work 'iphone-usb-driver'
     & "$PSScriptRoot/bundle-iphone-usb-driver.ps1" -ArchiveDirectory $downloads -OutputDirectory $driverPackage -SevenZip (Join-Path $seven '7z.exe') | Out-Null
