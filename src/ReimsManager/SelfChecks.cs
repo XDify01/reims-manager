@@ -409,15 +409,36 @@ internal static class SelfChecks
         if (!tahoeArgs.SequenceEqual(NativeGuestAndLaunchService.BuildQemuArguments(
                 engineDir, vmDir, explicitMacOs, runDir, paused: false, withoutInstaller: true, hideHostCursor: true)))
             throw new Exception("An explicit macOS profile changed legacy launch arguments.");
-        foreach (string guestOs in new[] { "linux", "windows" }) {
-            var futureProfile = new JsonObject { ["guest_os"] = guestOs };
-            try {
-                NativeGuestAndLaunchService.BuildQemuArguments(
-                    engineDir, vmDir, futureProfile, runDir, paused: false, withoutInstaller: true, hideHostCursor: false);
-                throw new Exception($"The {guestOs} profile fell through to the macOS launch arguments.");
-            } catch (NotSupportedException) {
-                // Non-macOS profiles must be rejected before reading macOS-only fields.
-            }
+        var linuxConfig = cfg.DeepClone().AsObject();
+        linuxConfig["guest_os"] = "linux";
+        linuxConfig.Remove("opencore");
+        linuxConfig.Remove("rom");
+        linuxConfig["iso"] = Path.Combine(vmDir, "installer,64.iso");
+        string[] linuxInstall = [.. NativeGuestAndLaunchService.BuildQemuArguments(
+            engineDir, vmDir, linuxConfig, runDir, paused: false, withoutInstaller: false,
+            hideHostCursor: false, forceNoReboot: true)];
+        if (!linuxInstall.Contains("virtio-vga-gl,blob=on,hostmem=4G,venus=on") ||
+            !linuxInstall.Contains("q35,accel=whpx") || !linuxInstall.Contains("virtio-blk-pci,drive=disk,bootindex=2") ||
+            !linuxInstall.Contains("ide-cd,drive=installer,bootindex=1") || !linuxInstall.Contains("-no-reboot") ||
+            !linuxInstall.Any(arg => arg.Contains("installer,,64.iso", StringComparison.Ordinal)) ||
+            linuxInstall.Any(arg => arg.Contains("apple-gfx", StringComparison.Ordinal) || arg.Contains("opencore", StringComparison.OrdinalIgnoreCase)))
+            throw new Exception("Linux installer arguments lost Venus, firmware boot order, or ISO escaping.");
+
+        linuxConfig.Remove("iso");
+        string[] linuxDisk = [.. NativeGuestAndLaunchService.BuildQemuArguments(
+            engineDir, vmDir, linuxConfig, runDir, paused: true, withoutInstaller: true,
+            hideHostCursor: false, forceNoReboot: false)];
+        if (linuxDisk.Any(arg => arg.Contains("installer", StringComparison.Ordinal)) ||
+            linuxDisk.Contains("-no-reboot") || !linuxDisk.Contains("-S"))
+            throw new Exception("Linux disk-only boot carried installer or cold reboot flags.");
+
+        try {
+            NativeGuestAndLaunchService.BuildQemuArguments(
+                engineDir, vmDir, new JsonObject { ["guest_os"] = "windows" }, runDir,
+                paused: false, withoutInstaller: true, hideHostCursor: false);
+            throw new Exception("Windows fell through to an existing launch profile.");
+        } catch (NotSupportedException) {
+            // The next phase adds Windows arguments.
         }
         string tahoeLine = string.Join(" ", tahoeArgs);
         if (!tahoeLine.Contains("apple-gfx-pci") || !tahoeLine.Contains("display-modes") ||
@@ -610,7 +631,7 @@ internal static class SelfChecks
             unixListener.Bind(new UnixDomainSocketEndPoint(testSock));
             unixListener.Listen(2);
             Task unixSrv = Task.Run(async () => {
-                for (int round = 0; round < 2; round++) {
+                for (int round = 0; round < 3; round++) {
                     using Socket acc = await unixListener.AcceptAsync();
                     using var stream = new NetworkStream(acc, ownsSocket: false);
                     using var reader = new StreamReader(stream, Encoding.UTF8, false, 1024, true);
@@ -624,7 +645,11 @@ internal static class SelfChecks
                         string cmdId = cmdReq.RootElement.GetProperty("id").GetString()!;
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new { @return = new { ok = true }, id = cmdId }));
                     } else {
-                        await writer.WriteLineAsync("{\"event\":\"SHUTDOWN\",\"data\":{\"guest\":true,\"reason\":\"guest-reset\"}}");
+                        bool guest = round == 1;
+                        await writer.WriteLineAsync(JsonSerializer.Serialize(new {
+                            @event = "SHUTDOWN",
+                            data = new { guest, reason = guest ? "guest-reset" : "host-qmp-system-reset" }
+                        }));
                     }
                 }
             });
@@ -635,6 +660,9 @@ internal static class SelfChecks
                 string? ev = await QmpClient.WaitForResetOrShutdownEventUnixAsync(testSock, CancellationToken.None);
                 if (ev != "reset")
                     throw new Exception($"WaitForResetOrShutdownEventUnixAsync expected reset, got {ev}");
+                string? hostReset = await QmpClient.WaitForResetOrShutdownEventUnixAsync(testSock, CancellationToken.None);
+                if (hostReset != "reset")
+                    throw new Exception($"Cold reboot monitor did not recognize a QMP reset: {hostReset}");
                 await unixSrv.WaitAsync(TimeSpan.FromSeconds(5));
             } finally {
                 if (File.Exists(testSock)) File.Delete(testSock);

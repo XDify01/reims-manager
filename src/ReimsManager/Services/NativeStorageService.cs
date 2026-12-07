@@ -11,6 +11,36 @@ namespace ReimsManager.Services;
 
 internal static partial class NativeStorageService
 {
+
+    internal static async Task<(string BaseDisk, string ActiveDisk)> PrepareBlankDisksAsync(
+        string engineRoot, string vmDirectory, string qemuImg, int diskGiB, CancellationToken cancellation)
+    {
+        string disksDir = Path.Combine(vmDirectory, "disks");
+        Directory.CreateDirectory(disksDir);
+        string baseDisk = AtomicFileStore.AssertArtifactPath(Path.Combine(disksDir, "base.qcow2"), engineRoot, vmDirectory);
+        string activeDisk = AtomicFileStore.AssertArtifactPath(Path.Combine(disksDir, "current.qcow2"), engineRoot, vmDirectory);
+        if (!File.Exists(baseDisk))
+            await NativeToolRunner.RunCheckedAsync(qemuImg, ["create", "-f", "qcow2", baseDisk, $"{diskGiB}G"], cancellation: cancellation).ConfigureAwait(false);
+        using (var baseInfo = JsonDocument.Parse(await NativeToolRunner.RunCheckedAsync(qemuImg, ["info", "--output=json", baseDisk], cancellation: cancellation).ConfigureAwait(false))) {
+            var root = baseInfo.RootElement;
+            if (root.GetProperty("format").GetString() != "qcow2" ||
+                root.GetProperty("virtual-size").GetInt64() != (long)diskGiB * 1024L * 1024L * 1024L ||
+                root.TryGetProperty("backing-filename", out _))
+                throw new InvalidDataException($"Existing base disk is not an independent {diskGiB} GiB qcow2 image.");
+        }
+        if (!File.Exists(activeDisk))
+            await NativeToolRunner.RunCheckedAsync(qemuImg, ["create", "-f", "qcow2", "-F", "qcow2", "-b", baseDisk, activeDisk], cancellation: cancellation).ConfigureAwait(false);
+        using (var activeInfo = JsonDocument.Parse(await NativeToolRunner.RunCheckedAsync(qemuImg, ["info", "--output=json", activeDisk], cancellation: cancellation).ConfigureAwait(false))) {
+            var root = activeInfo.RootElement;
+            if (root.GetProperty("format").GetString() != "qcow2" ||
+                !root.TryGetProperty("full-backing-filename", out var bf) ||
+                !string.Equals(Path.GetFullPath(bf.GetString() ?? ""), baseDisk, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Existing current disk is not an overlay of this base disk.");
+        }
+
+        return (baseDisk, activeDisk);
+    }
+
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex SnapshotNameRegex();
 

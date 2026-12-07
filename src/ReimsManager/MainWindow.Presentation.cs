@@ -112,6 +112,9 @@ public partial class MainWindow
         foreach (UIElement field in new UIElement[] { Memory, MemorySlider, Cpus, HardwareIsoPath, GuestHost, Tap, UsbBackend,
             HardwareIso, HardwareIsoBrowseButton, Nat, Bridge, Sound, Microphone })
             field.IsEnabled = editHardware;
+        HardwareIsoEjectButton.Visibility = IsLinuxVm ? Visibility.Visible : Visibility.Collapsed;
+        HardwareIsoEjectButton.IsEnabled = editHardware;
+        if (IsLinuxVm) Microphone.IsEnabled = false;
         if (DiskSize is not null) DiskSize.IsEnabled = !IsUiBusy && CanOperate("ExpandDisk");
         if (Iso is not null) Iso.IsEnabled = NewDiskSize.IsEnabled = StartAfterSetup.IsEnabled = !IsUiBusy && CanOperate("Setup");
         if (GoldenGateSetupCheck is not null) GoldenGateSetupCheck.IsEnabled = !IsUiBusy && CanOperate("Setup");
@@ -120,9 +123,12 @@ public partial class MainWindow
             ? Visibility.Visible : Visibility.Collapsed;
         Physical.IsEnabled = BridgeTap.IsEnabled = !IsUiBusy && CanOperate("CreateBridge");
         bool canRes = !IsUiBusy && loadedHardware && (CanOperate("SetHardware") || CanOperate("ApplyResolution"));
-        Resolution.IsEnabled = canRes;
+        Resolution.IsEnabled = canRes && !IsLinuxVm;
         if (ConsoleResolution is not null) ConsoleResolution.IsEnabled = !IsUiBusy && loadedHardware && CanOperate("ApplyResolution");
-        if (ConnectIso is not null) ConnectIso.IsEnabled = !IsUiBusy && HasVm;
+        if (ConnectIso is not null) {
+            ConnectIso.IsEnabled = !IsUiBusy && HasVm;
+            ConnectIso.Content = IsLinuxVm ? "Boot from installer once" : UiText.T("次回起動時にインストーラーを接続");
+        }
         if (CopyToGuestButton is not null && CopyFromGuestButton is not null) {
             var clipVis = CanOperate("Clipboard") ? Visibility.Visible : Visibility.Collapsed;
             CopyToGuestButton.Visibility = CopyFromGuestButton.Visibility = clipVis;

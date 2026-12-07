@@ -97,3 +97,18 @@ Reims Manager is licensed under the **[PolyForm Noncommercial License 1.0.0](LIC
 - **Not permitted:** Commercial use without separate written permission from the copyright holder.
 
 See [NOTICE.md](NOTICE.md) and [`LICENSES/`](LICENSES) for bundled runtimes and third-party notices.
+
+### Linux VMs
+
+Select the combined WINQ engine in Engine Setup, then choose **+ → New VM →
+Linux**. Select an x86-64 installer ISO, set CPU, memory and disk capacity, and
+start the VM. The profile uses Q35, WHPX, UEFI and virtio-gpu Venus. Install
+the distro normally and use its package manager to install or update Mesa
+Vulkan support as needed.
+
+The first launch boots the ISO. On reboot, keep the manager open so it can
+relaunch QEMU from the installed disk. Subsequent starts omit the installer
+unless you select it again. When the VM is fully stopped, use **Eject ISO** in
+Hardware settings and save the change to remove the saved ISO path. **Power
+off** uses the guest's ACPI power button, and **Restart** requests a VM reset
+after confirmation.

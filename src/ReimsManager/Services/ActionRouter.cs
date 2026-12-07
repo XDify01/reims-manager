@@ -119,6 +119,9 @@ internal static class ActionRouter
         Action<int, string>? onProgress,
         CancellationToken cancellation)
     {
+        if (hasVm && VmActionPolicy.IsMacOsOnly(action) && NativeLinuxProfile.IsLinux(vmDirectory))
+            throw new NotSupportedException("This action is available for macOS guests.");
+
         switch (action) {
             case "Status":
                 return NativeStatusService.GetStatusJsonAsync(engineRoot, vmDirectory, cancellation);
@@ -131,7 +134,8 @@ internal static class ActionRouter
                     GetIntArg(arguments, "-Cpus", 8),
                     GetIntArg(arguments, "-MemoryMiB", 8192),
                     cancellation,
-                    allowDeferredEngine: HasSwitch(arguments, "-AllowDeferredEngine"));
+                    allowDeferredEngine: HasSwitch(arguments, "-AllowDeferredEngine"),
+                    linux: HasSwitch(arguments, "-Linux"));
             case "GetIdentity":
                 return Task.Run(() => {
                     var id = NativeOpenCore.ReadIdentity(engineRoot, vmDirectory);
@@ -180,6 +184,10 @@ internal static class ActionRouter
             case "CollectLogs":
                 return NativeStorageService.CollectLogsAsync(engineRoot, hasVm ? vmDirectory : "", !HasSwitch(arguments, "-NoScreenshot"), HasSwitch(arguments, "-Zip"), cancellation);
             case "Setup":
+                if (HasSwitch(arguments, "-Linux"))
+                    return NativeLinuxProfile.SetupAsync(engineRoot, vmDirectory, GetArg(arguments, "-Iso"),
+                        GetIntArg(arguments, "-DiskGiB", 64), GetIntArg(arguments, "-Cpus", 4),
+                        GetIntArg(arguments, "-MemoryMiB", 4096), cancellation);
                 return NativeOpenCoreService.SetupVmAsync(
                     engineRoot,
                     toolsRoot,

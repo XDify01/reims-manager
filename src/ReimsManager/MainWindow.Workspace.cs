@@ -36,11 +36,18 @@ public partial class MainWindow
         SyncNavigation();
     }
 
-    private bool CanOperate(string action) => !busy && !completingOperation && !closing && VmActionPolicy.CanRun(action, currentState, HasVm, HasEngine);
+    private bool IsLinuxVm => latest.ValueKind == System.Text.Json.JsonValueKind.Object &&
+        latest.TryGetProperty("guest_os", out var guestOs) && guestOs.GetString() == "linux";
+
+    private bool CanOperate(string action) => !(IsLinuxVm && VmActionPolicy.IsMacOsOnly(action)) && !busy && !completingOperation && !closing && VmActionPolicy.CanRun(action, currentState, HasVm, HasEngine);
 
     private bool RequireAction(string action)
     {
         if (CanOperate(action)) return true;
+        if (IsLinuxVm && VmActionPolicy.IsMacOsOnly(action)) {
+            ShowError("This action is available for macOS guests.");
+            return false;
+        }
         string reason = busy || completingOperation ? UiText.T("別の操作を処理しています。") : !HasEngine ? UiText.T("先に Reims エンジンを設定してください。") :
             !HasVm ? UiText.T("操作する VM を選択してください。") : currentState == "unknown" ? UiText.T("VM の状態を確認できません。更新してから再試行してください。") :
             currentState is "paused" or "suspended" or "prelaunch" ? UiText.T("先に VM を再開してください。設定変更には、その後の完全終了が必要です。") :
@@ -311,6 +318,9 @@ public partial class MainWindow
             return InvalidField(Memory, UiText.T("メモリは 4096〜131072 MiB、4 MiB 単位で指定してください。"));
         if (!ManagerValidation.Resolution(Selected(Resolution))) return InvalidField(Resolution, UiText.T("対応する起動時の解像度を選び直してください。"));
         if (HardwareIso.IsChecked == true && !File.Exists(HardwareIsoPath.Text.Trim())) return InvalidField(HardwareIsoPath, UiText.T("インストーラーを接続するには、存在する ISO / IMG を選択してください。"));
+        if (IsLinuxVm && !string.IsNullOrWhiteSpace(HardwareIsoPath.Text) &&
+            !Path.GetExtension(HardwareIsoPath.Text.Trim()).Equals(".iso", StringComparison.OrdinalIgnoreCase))
+            return InvalidField(HardwareIsoPath, "Select a Linux installer ISO.");
         if (!string.IsNullOrWhiteSpace(HardwareIsoPath.Text) && !File.Exists(HardwareIsoPath.Text.Trim())) return InvalidField(HardwareIsoPath, UiText.T("ISO が見つかりません。選び直すか、接続をオフにしてパスを空にしてください。"));
         if (Microphone.IsChecked == true && Sound.IsChecked != true) return InvalidField(Microphone, UiText.T("マイクを使用するには、スピーカー共有も有効にしてください。"));
         if (checkNetwork && NetworkDraftChanged) {
