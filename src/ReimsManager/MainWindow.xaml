@@ -1111,6 +1111,18 @@
                                     <Button x:Name="HardwareIsoEjectButton" DockPanel.Dock="Right" Content="Eject ISO" Click="EjectHardwareIso" Margin="8,0,0,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="HardwareIsoPath" AutomationProperties.Name="{local:Loc 'ハードウェア ISO パス'}"/>
                                   </DockPanel>
+                                  <StackPanel x:Name="HardwareDriverMedia" Visibility="Collapsed">
+                  <TextBlock Text="VirtIO Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Virtio" Click="BrowseHardwareDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="HardwareVirtioIso" AutomationProperties.Name="VirtIO Windows driver ISO"/>
+                  </DockPanel>
+                  <TextBlock Text="Venus Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Venus" Click="BrowseHardwareDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="HardwareVenusIso" AutomationProperties.Name="Venus Windows driver ISO"/>
+                  </DockPanel>
+                                  </StackPanel>
                                 </StackPanel>
                               </Border>
                             </Expander>

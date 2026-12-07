@@ -440,14 +440,28 @@ internal static class SelfChecks
             linuxDisk.Contains("-no-reboot") || !linuxDisk.Contains("-S"))
             throw new Exception("Linux disk-only boot carried installer or cold reboot flags.");
 
-        try {
-            NativeGuestAndLaunchService.BuildQemuArguments(
-                engineDir, vmDir, new JsonObject { ["guest_os"] = "windows" }, runDir,
-                paused: false, withoutInstaller: true, hideHostCursor: false);
-            throw new Exception("Windows fell through to an existing launch profile.");
-        } catch (NotSupportedException) {
-            // The next phase adds Windows arguments.
+        var windowsConfig = linuxConfig.DeepClone().AsObject();
+        windowsConfig["guest_os"] = "windows";
+        windowsConfig["iso"] = Path.Combine(vmDir, "Windows, x64.iso");
+        windowsConfig["virtio_iso"] = Path.Combine(vmDir, "VirtIO, drivers.iso");
+        windowsConfig["venus_iso"] = Path.Combine(vmDir, "Venus drivers.iso");
+        foreach (bool withoutInstaller in new[] { false, true }) {
+            var windowsArgs = NativeGuestAndLaunchService.BuildQemuArguments(
+                engineDir, vmDir, windowsConfig, runDir, paused: false, withoutInstaller,
+                hideHostCursor: false, forceNoReboot: !withoutInstaller);
+            if (!windowsArgs.Contains("WINQ Windows") ||
+                !windowsArgs.Contains("virtio-vga-gl,blob=on,hostmem=4G,venus=on") ||
+                !windowsArgs.Contains("virtio-blk-pci,drive=disk,bootindex=2") ||
+                !windowsArgs.Contains("ide-cd,bus=ide.1,drive=virtio-drivers") ||
+                !windowsArgs.Contains("ide-cd,bus=ide.2,drive=venus-drivers") ||
+                !windowsArgs.Any(arg => arg.StartsWith("id=virtio-drivers,", StringComparison.Ordinal) &&
+                                        arg.Contains("readonly=on", StringComparison.Ordinal) &&
+                                        arg.EndsWith("VirtIO,, drivers.iso", StringComparison.Ordinal)) ||
+                windowsArgs.Contains("ide-cd,bus=ide.0,drive=installer,bootindex=1") == withoutInstaller ||
+                windowsArgs.Contains("-no-reboot") == withoutInstaller)
+                throw new Exception("Windows launch lost Venus, disk boot order, reboot handling, or driver media.");
         }
+
         string tahoeLine = string.Join(" ", tahoeArgs);
         if (!tahoeLine.Contains("apple-gfx-pci") || !tahoeLine.Contains("display-modes") ||
             !tahoeLine.Contains("hide-host-cursor") || !tahoeLine.Contains("x-speed=16,x-width=32") ||

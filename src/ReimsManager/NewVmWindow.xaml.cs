@@ -17,7 +17,9 @@ internal sealed record NewVmRequest(
     bool GoldenGateAutoDownload = false,
     string? SmbiosIdentityJson = null,
     string? SmbiosModel = null,
-    bool Linux = false);
+    string GuestOs = "macos",
+    string VirtioIso = "",
+    string VenusIso = "");
 
 public partial class NewVmWindow : Window
 {
@@ -29,7 +31,9 @@ public partial class NewVmWindow : Window
     private UsbDriverInstallResult? usbDriverInstallResult;
     private string? pregeneratedSmbiosJson, pregeneratedSmbiosModel;
     private bool checking, changingSystem, closed, wantsStart = true;
-    private bool IsLinux => GuestOs?.SelectedIndex == 1;
+    private bool IsWindows => GuestOs?.SelectedIndex == 2;
+    private bool IsVenus => GuestOs?.SelectedIndex is 1 or 2;
+    private string GuestLabel => IsWindows ? "Windows" : "Linux";
     internal NewVmRequest? Request { get; private set; }
 
     internal NewVmWindow(
@@ -44,15 +48,17 @@ public partial class NewVmWindow : Window
         InitializeComponent();
         GuestOsPicker.Visibility = goldenGateSetupMode ? Visibility.Collapsed : Visibility.Visible;
         GuestOs.SelectionChanged += async (_, _) => {
-            if (IsLinux) {
+            if (IsVenus) {
                 GoldenGateProfileCheck.IsChecked = false;
-                if (VmName.Text == "macOS Tahoe") VmName.Text = PickAvailableVmName(ParentFolder.Text, "Linux");
+                if (VmName.Text is "macOS Tahoe" or "Linux" or "Windows")
+                    VmName.Text = PickAvailableVmName(ParentFolder.Text, GuestLabel);
                 if (Capacity.Text == "300") Capacity.Text = "64";
-            } else if (VmName.Text == "Linux") {
+            } else if (VmName.Text is "Linux" or "Windows") {
                 VmName.Text = "macOS Tahoe";
             }
-            InstallerHeading.Text = IsLinux ? "Linux x86-64 installer ISO" : UiText.T("macOS インストーラー / 取得方法 (ISO / IMG / IPSW)");
-            GoldenGateProfileCheck.Visibility = IsLinux ? Visibility.Collapsed : Visibility.Visible;
+            InstallerHeading.Text = IsVenus ? $"{GuestLabel} x86-64 installer ISO" : UiText.T("macOS インストーラー / 取得方法 (ISO / IMG / IPSW)");
+            GoldenGateProfileCheck.Visibility = IsVenus ? Visibility.Collapsed : Visibility.Visible;
+            DriverMedia.Visibility = IsWindows ? Visibility.Visible : Visibility.Collapsed;
             await ReadRequirements();
         };
         ParentFolder.Text = VmLibrary.DefaultRoot;
@@ -168,7 +174,7 @@ public partial class NewVmWindow : Window
             string[] reqArgs = allowDeferredEngine
                 ? ["-Cpus", cpus.ToString(), "-MemoryMiB", memory.ToString(), "-AllowDeferredEngine"]
                 : ["-Cpus", cpus.ToString(), "-MemoryMiB", memory.ToString()];
-            if (IsLinux) reqArgs = [..reqArgs, "-Linux"];
+            if (IsVenus) reqArgs = [..reqArgs, IsWindows ? "-Windows" : "-Linux"];
             string json = await backend("GetPrerequisites", reqArgs, false, lifetime.Token);
             if (closed) return false;
             ApplyRequirements(SetupRequirements.Parse(json)); Notice.Text = UsbDriverNotice;
@@ -229,7 +235,9 @@ public partial class NewVmWindow : Window
         StepTitle.Text = vm
             ? (goldenGateSetupMode ? UiText.T("3 / 3  Golden Gate 構成・SMBIOS・容量を設定") : UiText.T("3 / 3  仮想マシンを作成"))
             : UiText.T("2 / 3  Windows の準備");
-        StepHint.Text = vm && IsLinux
+        StepHint.Text = vm && IsWindows
+            ? "Choose a Windows x86-64 installer. This VM uses UEFI and Venus with Secure Boot disabled and no virtual TPM."
+            : vm && IsVenus
             ? "Choose an x86-64 ISO. The VM uses Venus. Install any required Mesa Vulkan packages inside Linux after setup."
             : vm
             ? (GoldenGateProfileCheck?.IsChecked == true
@@ -244,17 +252,24 @@ public partial class NewVmWindow : Window
     private void BrowseInstaller(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog {
-            Filter = IsLinux ? "Linux installer ISO|*.iso" : UiText.T("macOS インストーラー / IPSW|*.iso;*.img;*.ipsw|ISO / IMG|*.iso;*.img|Apple IPSW (macOS 27)|*.ipsw"),
-            Title = IsLinux ? "Choose a Linux installer ISO" : UiText.T("macOS のインストーラーまたは IPSW を選択")
+            Filter = IsVenus ? $"{GuestLabel} installer ISO|*.iso" : UiText.T("macOS インストーラー / IPSW|*.iso;*.img;*.ipsw|ISO / IMG|*.iso;*.img|Apple IPSW (macOS 27)|*.ipsw"),
+            Title = IsVenus ? $"Choose a {GuestLabel} installer ISO" : UiText.T("macOS のインストーラーまたは IPSW を選択")
         };
         if (dialog.ShowDialog(this) == true) {
             if (LocalInstallerRadio is not null) LocalInstallerRadio.IsChecked = true;
             Installer.Text = dialog.FileName;
         }
     }
+    private void BrowseDriverIso(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "ISO image|*.iso" };
+        if (dialog.ShowDialog(this) == true)
+            (sender is FrameworkElement { Tag: "Virtio" } ? VirtioIso : VenusIso).Text = dialog.FileName;
+    }
+
     private void InstallerPathChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
     {
-        if (GoldenGateProfileCheck is null || VmName is null || Notice is null || IsLinux) return;
+        if (GoldenGateProfileCheck is null || VmName is null || Notice is null || IsVenus) return;
         string path = Installer.Text.Trim();
         if (path.EndsWith(".ipsw", StringComparison.OrdinalIgnoreCase)) {
             if (LocalInstallerRadio is not null) LocalInstallerRadio.IsChecked = true;
@@ -379,8 +394,13 @@ public partial class NewVmWindow : Window
             bool autoGg = isGoldenGateChecked && GoldenGateAutoRadio?.IsChecked == true;
             string installer = Installer.Text.Trim();
             string ext = Path.GetExtension(installer).ToLowerInvariant();
-            if (IsLinux) {
-                Services.NativeLinuxProfile.ValidateInstaller(installer);
+            string virtio = "", venus = "";
+            if (IsVenus) {
+                Services.NativeVenusProfile.ValidateIso(installer, $"{GuestLabel} x86-64 installer");
+                if (IsWindows) {
+                    virtio = Services.NativeVenusProfile.ValidateDriverIso(VirtioIso.Text.Trim(), "VirtIO Windows driver");
+                    venus = Services.NativeVenusProfile.ValidateDriverIso(VenusIso.Text.Trim(), "Venus Windows driver");
+                }
             } else if (!autoGg) {
                 if (!Path.IsPathFullyQualified(installer) || !File.Exists(installer) || ext is not (".iso" or ".img" or ".ipsw"))
                     throw new IOException(UiText.T("macOS の ISO / IMG / IPSW を参照ボタンから選択するか、完全なパスを指定してください。"));
@@ -407,7 +427,9 @@ public partial class NewVmWindow : Window
                 autoGg,
                 smbiosJson,
                 selectedModel,
-                IsLinux);
+                IsVenus ? GuestLabel.ToLowerInvariant() : "macos",
+                virtio,
+                venus);
             return true;
         } catch (Exception error) { Notice.Text = error.Message; return false; }
     }

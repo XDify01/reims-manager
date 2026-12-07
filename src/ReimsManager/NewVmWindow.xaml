@@ -19,6 +19,7 @@
           <ComboBox x:Name="GuestOs" AutomationProperties.Name="Guest OS" SelectedIndex="0" MinWidth="140">
             <ComboBoxItem Content="macOS"/>
             <ComboBoxItem Content="Linux"/>
+            <ComboBoxItem Content="Windows"/>
           </ComboBox>
         </StackPanel>
       </StackPanel>
@@ -72,6 +73,19 @@
                   <Button Content="{local:Loc '参照…'}" Click="BrowseInstaller" DockPanel.Dock="Right" Margin="8,0,0,0"/>
                   <TextBox x:Name="Installer" TextChanged="InstallerPathChanged" AutomationProperties.Name="{local:Loc 'インストーラー'}"/>
                 </DockPanel>
+                <StackPanel x:Name="DriverMedia" Visibility="Collapsed">
+                  <TextBlock Text="VirtIO Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Virtio" Click="BrowseDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="VirtioIso" AutomationProperties.Name="VirtIO Windows driver ISO"/>
+                  </DockPanel>
+                  <TextBlock Text="Venus Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Venus" Click="BrowseDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="VenusIso" AutomationProperties.Name="Venus Windows driver ISO"/>
+                  </DockPanel>
+                  <TextBlock Text="Driver ISOs are optional and can be changed in VM settings. Load the VirtIO storage driver in Windows Setup if the disk is missing." Style="{StaticResource SettingDesc}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                </StackPanel>
               </StackPanel>
             </Border>
 

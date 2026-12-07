@@ -293,7 +293,7 @@ internal static partial class NativeOpenCoreService
         string engineRoot, string toolsRoot, string vmDirectory,
         int cpus, int memoryMiB, string resolution, string iso, string audio, bool microphone, string usbBackend,
         bool withInstaller, bool preserveNetwork, string network, string adapter, string guestHost, string physicalAdapter,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, string? virtioIso = null, string? venusIso = null)
     {
         if (withInstaller && string.IsNullOrEmpty(iso))
             throw new InvalidOperationException("インストーラーを接続する場合は ISO を選択してください。");
@@ -309,6 +309,11 @@ internal static partial class NativeOpenCoreService
                     throw new InvalidOperationException("ホストの CPU / メモリ容量以内で設定してください。");
 
                 var savedConfig = AtomicFileStore.ReadVmConfig(vmDirectory);
+                bool windows = savedConfig["guest_os"]?.GetValue<string>() == "windows";
+                if ((virtioIso is not null || venusIso is not null) && !windows)
+                    throw new InvalidOperationException("Windows driver ISOs require a Windows VM.");
+                if (virtioIso is not null) virtioIso = NativeVenusProfile.ValidateDriverIso(virtioIso, "VirtIO Windows driver");
+                if (venusIso is not null) venusIso = NativeVenusProfile.ValidateDriverIso(venusIso, "Venus Windows driver");
                 string curUsb = savedConfig["usb_backend"]?.GetValue<string>() ?? "winusb";
                 if (usbBackend != curUsb && savedConfig["usb_devices"] is JsonArray usbArr && usbArr.Count > 0)
                     throw new InvalidOperationException("USB の転送方式を変更する前に、登録済み USB の自動接続を解除してください。変更を保存して VM を起動した後、新しい方式の一覧から選び直してください。");
@@ -318,8 +323,8 @@ internal static partial class NativeOpenCoreService
                     selectedNet = ResolveSavedNetworkObject(vmDirectory, savedConfig, network, adapter, guestHost, physicalAdapter);
 
                 string savedIso = savedConfig["iso"]?.GetValue<string>() ?? "";
-                if (NativeLinuxProfile.IsLinux(savedConfig) && !string.IsNullOrWhiteSpace(iso)) {
-                    iso = NativeLinuxProfile.ValidateInstaller(iso);
+                if (NativeVenusProfile.IsVenus(savedConfig) && !string.IsNullOrWhiteSpace(iso)) {
+                    iso = NativeVenusProfile.ValidateIso(iso, "installer");
                 } else if (!string.IsNullOrWhiteSpace(iso) &&
                     (!string.Equals(savedIso, iso, StringComparison.OrdinalIgnoreCase) ||
                      !File.Exists(Path.Combine(vmDirectory, "state", "media.json")))) {
@@ -331,6 +336,8 @@ internal static partial class NativeOpenCoreService
 
                 var config = AtomicFileStore.ReadVmConfig(vmDirectory);
                 config["iso"] = iso;
+                if (virtioIso is not null) config["virtio_iso"] = virtioIso;
+                if (venusIso is not null) config["venus_iso"] = venusIso;
                 config["cpus"] = cpus;
                 config["memory_mib"] = memoryMiB;
                 config["resolution"] = resolution;

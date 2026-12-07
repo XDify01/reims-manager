@@ -19,7 +19,7 @@ public partial class MainWindow
 
     private void InitializeWorkspace()
     {
-        foreach (TextBox field in new[] { Memory, Cpus, HardwareIsoPath, GuestHost })
+        foreach (TextBox field in new[] { Memory, Cpus, HardwareIsoPath, HardwareVirtioIso, HardwareVenusIso, GuestHost })
             field.TextChanged += (_, _) => MarkHardwareDirty();
         Memory.TextChanged += MemoryTextChanged;
         foreach (ComboBox field in new[] { Resolution, Tap, Uplink, UsbBackend })
@@ -36,15 +36,17 @@ public partial class MainWindow
         SyncNavigation();
     }
 
-    private bool IsLinuxVm => latest.ValueKind == System.Text.Json.JsonValueKind.Object &&
-        latest.TryGetProperty("guest_os", out var guestOs) && guestOs.GetString() == "linux";
+    private string? CurrentGuestOs => latest.ValueKind == System.Text.Json.JsonValueKind.Object &&
+        latest.TryGetProperty("guest_os", out var guestOs) ? guestOs.GetString() : null;
+    private bool IsWindowsVm => CurrentGuestOs == "windows";
+    private bool IsVenusVm => CurrentGuestOs is "linux" or "windows";
 
-    private bool CanOperate(string action) => !(IsLinuxVm && VmActionPolicy.IsMacOsOnly(action)) && !busy && !completingOperation && !closing && VmActionPolicy.CanRun(action, currentState, HasVm, HasEngine);
+    private bool CanOperate(string action) => !(IsVenusVm && VmActionPolicy.IsMacOsOnly(action)) && !busy && !completingOperation && !closing && VmActionPolicy.CanRun(action, currentState, HasVm, HasEngine);
 
     private bool RequireAction(string action)
     {
         if (CanOperate(action)) return true;
-        if (IsLinuxVm && VmActionPolicy.IsMacOsOnly(action)) {
+        if (IsVenusVm && VmActionPolicy.IsMacOsOnly(action)) {
             ShowError("This action is available for macOS guests.");
             return false;
         }
@@ -155,7 +157,7 @@ public partial class MainWindow
         RestoreClipboardPreference();
         loadingIdentity = loadingHardware = true;
         try {
-            foreach (TextBox field in new[] { IdentityModel, IdentitySerial, IdentityMlb, IdentityRom, IdentityUuid, Iso, HardwareIsoPath, GuestHost, GuestUser, Fingerprint }) field.Clear();
+            foreach (TextBox field in new[] { IdentityModel, IdentitySerial, IdentityMlb, IdentityRom, IdentityUuid, Iso, HardwareIsoPath, HardwareVirtioIso, HardwareVenusIso, GuestHost, GuestUser, Fingerprint }) field.Clear();
             Memory.Text = "4096"; Cpus.Text = Math.Min(4, Environment.ProcessorCount).ToString(); DiskSize.Text = "300"; DiskInfo.Text = UiText.T("構成を読み込んでいます。");
             Sound.IsChecked = Microphone.IsChecked = HardwareIso.IsChecked = ConnectIso.IsChecked = false;
             Nat.IsChecked = true; UsbBackend.SelectedIndex = 0; SelectResolutionItems("1920x1080");
@@ -318,9 +320,9 @@ public partial class MainWindow
             return InvalidField(Memory, UiText.T("メモリは 4096〜131072 MiB、4 MiB 単位で指定してください。"));
         if (!ManagerValidation.Resolution(Selected(Resolution))) return InvalidField(Resolution, UiText.T("対応する起動時の解像度を選び直してください。"));
         if (HardwareIso.IsChecked == true && !File.Exists(HardwareIsoPath.Text.Trim())) return InvalidField(HardwareIsoPath, UiText.T("インストーラーを接続するには、存在する ISO / IMG を選択してください。"));
-        if (IsLinuxVm && !string.IsNullOrWhiteSpace(HardwareIsoPath.Text) &&
+        if (IsVenusVm && !string.IsNullOrWhiteSpace(HardwareIsoPath.Text) &&
             !Path.GetExtension(HardwareIsoPath.Text.Trim()).Equals(".iso", StringComparison.OrdinalIgnoreCase))
-            return InvalidField(HardwareIsoPath, "Select a Linux installer ISO.");
+            return InvalidField(HardwareIsoPath, "Select an installer ISO.");
         if (!string.IsNullOrWhiteSpace(HardwareIsoPath.Text) && !File.Exists(HardwareIsoPath.Text.Trim())) return InvalidField(HardwareIsoPath, UiText.T("ISO が見つかりません。選び直すか、接続をオフにしてパスを空にしてください。"));
         if (Microphone.IsChecked == true && Sound.IsChecked != true) return InvalidField(Microphone, UiText.T("マイクを使用するには、スピーカー共有も有効にしてください。"));
         if (checkNetwork && NetworkDraftChanged) {

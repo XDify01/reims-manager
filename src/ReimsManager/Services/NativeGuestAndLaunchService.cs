@@ -210,7 +210,7 @@ internal static partial class NativeGuestAndLaunchService
         bool withInstaller, bool paused, bool headless, CancellationToken cancellation)
     {
         var config = AtomicFileStore.ReadVmConfig(vmDirectory);
-        bool linux = IsLinuxLaunchProfile(config);
+        bool venus = IsVenusLaunchProfile(config);
         string usbBackend = config["usb_backend"]?.GetValue<string>() ?? "winusb";
         if (usbBackend is not ("winusb" or "usbdk")) throw new InvalidDataException("Invalid saved USB backend.");
 
@@ -232,14 +232,14 @@ internal static partial class NativeGuestAndLaunchService
                 throw new InvalidOperationException("Reapply Wi-Fi preparation for IPv6 before starting this VM.");
         }
 
-        bool goldenGate = !linux && NativeOpenCoreService.IsGoldenGateProfile(vmDirectory);
+        bool goldenGate = !venus && NativeOpenCoreService.IsGoldenGateProfile(vmDirectory);
         string? ggRom = goldenGate ? NativeOpenCoreService.TryResolveGoldenGateRomPath(engineRoot, vmDirectory, qemuExe) : null;
         string? romOverride = goldenGate ? ggRom : null;
-        bool hideCursor = !linux && !goldenGate && NativeStatusService.ReadHostCursorHidden(vmDirectory);
+        bool hideCursor = !venus && !goldenGate && NativeStatusService.ReadHostCursorHidden(vmDirectory);
         List<string> qemuArgs = BuildQemuArguments(engineRoot, vmDirectory, config, runDir, paused || wifiMacNat, withoutInstaller: !withInstaller, hideHostCursor: hideCursor, goldenGate: goldenGate, romOverride: romOverride);
 
         var (existingRt, alive, existingQmpPort) = AtomicFileStore.ReadLiveRuntime(vmDirectory);
-        if (linux && alive && await QmpClient.QueryStatusAsync(existingQmpPort, cancellation).ConfigureAwait(false) == "shutdown") {
+        if (venus && alive && await QmpClient.QueryStatusAsync(existingQmpPort, cancellation).ConfigureAwait(false) == "shutdown") {
             // The manager may have been closed when the installer VM shut down.
             await NativeVmControlService.ExitAsync(vmDirectory, cancellation).ConfigureAwait(false);
             alive = false;
@@ -276,7 +276,7 @@ internal static partial class NativeGuestAndLaunchService
             if (!paused) {
                 using var _ = await QmpClient.ExecuteAsync(existingQmpPort, "cont", null, cancellation).ConfigureAwait(false);
             }
-            string appleWarn = linux ? "" : TryStartIphoneUsbAutoConnect(engineRoot, toolsRoot, vmDirectory, config, existingRt, cancellation);
+            string appleWarn = venus ? "" : TryStartIphoneUsbAutoConnect(engineRoot, toolsRoot, vmDirectory, config, existingRt, cancellation);
             string msg = $"Powered on the existing QEMU process, PID {existingRt["pid"]!.GetValue<int>()}. Logs: {prevRunDir}";
             return string.IsNullOrEmpty(appleWarn) ? msg : msg + "\n" + appleWarn;
         }
@@ -286,7 +286,7 @@ internal static partial class NativeGuestAndLaunchService
         _ = NativePnpUsb.GetProtectedUsbIds(engineRoot, vmDirectory);
         int requestedMemMiB = config["memory_mib"]!.GetValue<int>();
         await HostTopologyService.EnsureCommitHeadroomAsync(requestedMemMiB, waitForReclaim: true, cancellation).ConfigureAwait(false);
-        string prereqJson = await NativeStatusService.GetPrerequisitesJsonAsync(engineRoot, toolsRoot, config["cpus"]!.GetValue<int>(), requestedMemMiB, cancellation, linux: linux).ConfigureAwait(false);
+        string prereqJson = await NativeStatusService.GetPrerequisitesJsonAsync(engineRoot, toolsRoot, config["cpus"]!.GetValue<int>(), requestedMemMiB, cancellation, venus: venus).ConfigureAwait(false);
         using var prereqDoc = JsonDocument.Parse(prereqJson);
         var checks = prereqDoc.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         var whpxCheck = checks.FirstOrDefault(c => c.TryGetProperty("id", out var id) && id.GetString() == "whpx");
@@ -300,12 +300,12 @@ internal static partial class NativeGuestAndLaunchService
 
         string activeDisk = AtomicFileStore.AssertArtifactPath(config["active_disk"]!.GetValue<string>(), engineRoot, vmDirectory);
         string baseDisk = AtomicFileStore.AssertArtifactPath(config["base_disk"]!.GetValue<string>(), engineRoot, vmDirectory);
-        foreach (string key in linux ? new[] { "active_disk", "firmware_code", "firmware_vars" }
+        foreach (string key in venus ? new[] { "active_disk", "firmware_code", "firmware_vars" }
                      : new[] { "active_disk", "opencore", "firmware_code", "firmware_vars" }) {
             string p = AtomicFileStore.AssertArtifactPath(config[key]!.GetValue<string>(), engineRoot, vmDirectory);
             if (!File.Exists(p)) throw new FileNotFoundException($"Missing VM input: {p}", p);
         }
-        if (!linux) {
+        if (!venus) {
             string configRom = config["rom"]!.GetValue<string>();
             string effectiveRom = romOverride ?? AtomicFileStore.AssertArtifactPath(configRom, engineRoot, vmDirectory);
             if (romOverride is not null) {
@@ -327,6 +327,10 @@ internal static partial class NativeGuestAndLaunchService
         if (withInstaller && !File.Exists(config["iso"]?.GetValue<string>() ?? ""))
             throw new FileNotFoundException("Installer is missing.");
 
+        if (config["guest_os"]?.GetValue<string>() == "windows") {
+            NativeVenusProfile.ValidateDriverIso(config["virtio_iso"]?.GetValue<string>() ?? "", "VirtIO Windows driver");
+            NativeVenusProfile.ValidateDriverIso(config["venus_iso"]?.GetValue<string>() ?? "", "Venus Windows driver");
+        }
         string qemuImg = NativeToolRunner.ResolveEngineTool(engineRoot, "qemu_img");
         using (var chainDoc = JsonDocument.Parse(await NativeToolRunner.RunCheckedAsync(qemuImg, ["info", "--backing-chain", "--output=json", activeDisk], cancellation: cancellation).ConfigureAwait(false))) {
             var arr = chainDoc.RootElement.EnumerateArray().ToArray();
@@ -338,8 +342,8 @@ internal static partial class NativeGuestAndLaunchService
         string accels = await NativeToolRunner.RunCheckedAsync(qemuExe, ["-accel", "help"], Path.GetDirectoryName(qemuExe), cancellation: cancellation).ConfigureAwait(false);
         if (!accels.Split(['\r', '\n']).Any(l => l.Trim() == "whpx"))
             throw new InvalidOperationException("This QEMU was not built with WHPX.");
-        if (linux) {
-            await NativeLinuxProfile.RequireVenusAsync(engineRoot, qemuExe, cancellation).ConfigureAwait(false);
+        if (venus) {
+            await NativeVenusProfile.RequireVenusAsync(engineRoot, qemuExe, cancellation).ConfigureAwait(false);
         } else {
             string gfxDriver = goldenGate ? "reims-graphics-pci" : "apple-gfx-pci";
             string gfxProps = await NativeToolRunner.RunCheckedAsync(qemuExe, ["-device", $"{gfxDriver},help"], Path.GetDirectoryName(qemuExe), cancellation: cancellation).ConfigureAwait(false);
@@ -374,7 +378,7 @@ internal static partial class NativeGuestAndLaunchService
         AtomicFileStore.WriteJsonAtomic(Path.Combine(runDir, "command.json"), launchJson, engineRoot, vmDirectory);
 
         string qmpUnixSock = QmpClient.GetUnixSocketPath(vmDirectory);
-        bool useColdRebootRecovery = ColdRebootRequired(linux, withInstaller);
+        bool useColdRebootRecovery = ColdRebootRequired(venus, withInstaller);
         if (useColdRebootRecovery && File.Exists(qmpUnixSock)) {
             try { File.Delete(qmpUnixSock); } catch { }
         }
@@ -383,8 +387,8 @@ internal static partial class NativeGuestAndLaunchService
             qemuExe, qemuArgs, engineRoot,
             Path.Combine(runDir, "stdout.log"),
             Path.Combine(runDir, "stderr.log"),
-            usbBackend, headless, showNativeWindow: linux && !headless);
-        if (linux) _ = RecordLinuxProcessExitAsync(pid, ticks, runDir);
+            usbBackend, headless, showNativeWindow: venus && !headless);
+        if (venus) _ = RecordVenusProcessExitAsync(pid, ticks, runDir);
 
         string cpuPolicyNote = "";
         try {
@@ -428,7 +432,7 @@ internal static partial class NativeGuestAndLaunchService
                     using var _ = await QmpClient.ExecuteAsync(qmpPort, "cont", null, cancellation).ConfigureAwait(false);
                 }
             }
-            if (linux && withInstaller && config["connect_installer"]?.GetValue<bool>() == true) {
+            if (venus && withInstaller && config["connect_installer"]?.GetValue<bool>() == true) {
                 config["connect_installer"] = false;
                 AtomicFileStore.WriteJsonAtomic(Path.Combine(vmDirectory, "state", "config.json"), config, engineRoot, vmDirectory);
             }
@@ -440,9 +444,9 @@ internal static partial class NativeGuestAndLaunchService
             throw;
         }
 
-        string appleWarning = linux ? "" : TryStartIphoneUsbAutoConnect(engineRoot, toolsRoot, vmDirectory, config, rtObj, cancellation);
+        string appleWarning = venus ? "" : TryStartIphoneUsbAutoConnect(engineRoot, toolsRoot, vmDirectory, config, rtObj, cancellation);
         if (useColdRebootRecovery) {
-            StartColdRebootMonitor(engineRoot, toolsRoot, vmDirectory, explicitQemu, withInstaller && !linux, headless, qmpUnixSock, qmpPort, pid, ticks, requestedMemMiB, closeOnShutdown: linux);
+            StartColdRebootMonitor(engineRoot, toolsRoot, vmDirectory, explicitQemu, withInstaller && !venus, headless, qmpUnixSock, qmpPort, pid, ticks, requestedMemMiB, closeOnShutdown: venus);
         }
         string startedMsg = $"Started PID {pid}, QMP 127.0.0.1:{qmpPort}, SSH 127.0.0.1:{sshPort}. Logs: {runDir}";
         return string.IsNullOrEmpty(appleWarning) ? startedMsg : startedMsg + "\n" + appleWarning;
@@ -518,7 +522,7 @@ internal static partial class NativeGuestAndLaunchService
         }, ct);
     }
 
-    private static async Task RecordLinuxProcessExitAsync(int pid, long startTicks, string runDir)
+    private static async Task RecordVenusProcessExitAsync(int pid, long startTicks, string runDir)
     {
         try {
             using var process = System.Diagnostics.Process.GetProcessById(pid);
@@ -695,7 +699,7 @@ internal static partial class NativeGuestAndLaunchService
         }
     }
 
-    private static bool IsLinuxLaunchProfile(JsonObject config)
+    private static bool IsVenusLaunchProfile(JsonObject config)
     {
         string guestOs = config.TryGetPropertyValue("guest_os", out var value)
             ? value?.GetValue<string>() ?? throw new InvalidDataException("Guest OS is empty.")
@@ -704,16 +708,15 @@ internal static partial class NativeGuestAndLaunchService
             case "macos":
                 return false;
             case "linux":
-                return true;
             case "windows":
-                throw new NotSupportedException($"The {guestOs} launch profile is not available yet.");
+                return true;
             default:
                 throw new InvalidDataException($"Unknown guest OS: {guestOs}");
         }
     }
 
-    private static bool ColdRebootRequired(bool linux, bool withInstaller) =>
-        (linux && withInstaller) || !HostTopologyService.HasWhvResetPartition;
+    private static bool ColdRebootRequired(bool venus, bool withInstaller) =>
+        (venus && withInstaller) || !HostTopologyService.HasWhvResetPartition;
 
     internal static List<string> BuildQemuArguments(
         string engineRoot, string vmDirectory, JsonObject config, string runDir,
@@ -721,12 +724,12 @@ internal static partial class NativeGuestAndLaunchService
         bool goldenGate = false, string? romOverride = null, bool? forceNoReboot = null)
     {
         static string QPath(string p) => p.Replace('\\', '/').Replace(",", ",,");
-        if (IsLinuxLaunchProfile(config)) {
-            var linuxArgs = NativeLinuxProfile.BuildArguments(config, vmDirectory, paused, withoutInstaller,
-                forceNoReboot ?? ColdRebootRequired(linux: true, withInstaller: !withoutInstaller));
-            linuxArgs.AddRange(["-chardev", $"file,id=linuxserial,path={QPath(Path.Combine(runDir, "serial.log"))}",
-                "-serial", "chardev:linuxserial"]);
-            return linuxArgs;
+        if (IsVenusLaunchProfile(config)) {
+            var venusArgs = NativeVenusProfile.BuildArguments(config, vmDirectory, paused, withoutInstaller,
+                forceNoReboot ?? ColdRebootRequired(venus: true, withInstaller: !withoutInstaller));
+            venusArgs.AddRange(["-chardev", $"file,id=guestserial,path={QPath(Path.Combine(runDir, "serial.log"))}",
+                "-serial", "chardev:guestserial"]);
+            return venusArgs;
         }
         string audio = config["audio"]?.GetValue<string>() ?? "none";
         if (audio is not ("none" or "dsound")) throw new InvalidDataException("Unknown Windows audio backend.");

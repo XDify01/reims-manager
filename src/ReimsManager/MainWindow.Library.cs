@@ -178,8 +178,8 @@ public partial class MainWindow
                 }
             }
 
-            if (request.Linux)
-                await Services.NativeLinuxProfile.RequireVenusAsync(
+            if (request.GuestOs is "linux" or "windows")
+                await Services.NativeVenusProfile.RequireVenusAsync(
                     settings.EngineRoot, Services.NativeToolRunner.ResolveEngineTool(settings.EngineRoot, "qemu"), statusCancellation.Token);
 
             var entry = VmLibrary.Create(request.Vm.File, request.Vm.Directory);
@@ -202,7 +202,9 @@ public partial class MainWindow
                 setupArgs.Add("-Iso");
                 setupArgs.Add(request.Installer);
             }
-            if (request.Linux) setupArgs.Add("-Linux");
+            if (request.GuestOs == "linux") setupArgs.Add("-Linux");
+            if (request.GuestOs == "windows")
+                setupArgs.AddRange(["-Windows", "-VirtioIso", request.VirtioIso, "-VenusIso", request.VenusIso]);
             if (request.GoldenGateProfile) setupArgs.Add("-GoldenGateProfile");
             if (!string.IsNullOrWhiteSpace(ggEngineRoot)) {
                 setupArgs.Add("-EngineRootOverride");
@@ -215,7 +217,7 @@ public partial class MainWindow
                 if (request.GoldenGateProfile && entry == selectedEntry && currentState == "running" && !closing)
                     _ = MonitorGoldenGateSetupAssistantAsync(entry, statusCancellation.Token);
             } else {
-                StatusDetail.Text = request.Linux ? "Linux VM prepared. Start it to boot from the installer ISO." : UiText.T("VM の準備ができました。上の「起動」から macOS のインストール・起動を始められます。");
+                StatusDetail.Text = request.GuestOs is "linux" or "windows" ? "VM prepared. Start it to boot from the installer ISO." : UiText.T("VM の準備ができました。上の「起動」から macOS のインストール・起動を始められます。");
                 UpdatePowerControls();
             }
         } catch (Exception error) { ShowError(error.Message); }
@@ -313,7 +315,7 @@ public partial class MainWindow
         SetupRequirements? requirements = null;
         try {
             string[] args = ["-Cpus", cpus.ToString(), "-MemoryMiB", memory.ToString()];
-            if (IsLinuxVm) args = [..args, "-Linux"];
+            if (IsVenusVm) args = [..args, IsWindowsVm ? "-Windows" : "-Linux"];
             requirements = SetupRequirements.Parse(await Execute("GetPrerequisites", args, cancellation: statusCancellation.Token));
         } catch (Exception error) { ShowError(UiText.T("自動起動を保留しました。必要条件を確認してから起動してください。\n") + error.Message); }
         finally { busy = false; UpdatePowerControls(); }

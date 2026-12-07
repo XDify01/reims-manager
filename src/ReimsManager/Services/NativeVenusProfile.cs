@@ -3,65 +3,73 @@ using System.Text.Json.Nodes;
 
 namespace ReimsManager.Services;
 
-internal static class NativeLinuxProfile
+internal static class NativeVenusProfile
 {
     private const string Graphics = "virtio-vga-gl,blob=on,hostmem=4G,venus=on";
 
-    internal static bool IsLinux(JsonObject config) => config["guest_os"]?.GetValue<string>() == "linux";
+    internal static bool IsVenus(JsonObject config) => config["guest_os"]?.GetValue<string>() is "linux" or "windows";
 
-    internal static bool IsLinux(string vmDirectory)
+    internal static bool IsVenus(string vmDirectory)
     {
         string path = Path.Combine(vmDirectory, "state", "config.json");
-        return File.Exists(path) && IsLinux(AtomicFileStore.ReadVmConfig(vmDirectory));
+        return File.Exists(path) && IsVenus(AtomicFileStore.ReadVmConfig(vmDirectory));
     }
 
-    internal static string ValidateInstaller(string iso)
+    internal static string ValidateIso(string iso, string label)
     {
         if (!Path.IsPathFullyQualified(iso) ||
             !Path.GetExtension(iso).Equals(".iso", StringComparison.OrdinalIgnoreCase) ||
             !File.Exists(iso))
-            throw new FileNotFoundException("Select an existing x86-64 Linux installer ISO.", iso);
+            throw new FileNotFoundException($"Select an existing {label} ISO.", iso);
         return Path.GetFullPath(iso);
     }
+
+    internal static string ValidateDriverIso(string iso, string label) =>
+        string.IsNullOrWhiteSpace(iso) ? "" : ValidateIso(iso, label);
 
     internal static async Task RequireVenusAsync(string engineRoot, string qemuExe, CancellationToken cancellation)
     {
         string manifestPath = Path.Combine(engineRoot, "reims-engine.json");
         if (!File.Exists(manifestPath))
-            throw new InvalidOperationException("Linux VMs require the combined WINQ engine package. Install it through Engine Setup.");
+            throw new InvalidOperationException("Windows and Linux VMs require the combined WINQ engine package. Install it through Engine Setup.");
         var manifest = AtomicFileStore.ReadJsonNode(manifestPath, 4 * 1024 * 1024).AsObject();
         var pin = NativeStatusService.ResolveMatchingEnginePin(manifest);
         if (pin["sources"]?["virglrenderer"] is null)
-            throw new InvalidOperationException("This Linux VM needs the combined WINQ engine, which includes your QEMU fork and virglrenderer.");
+            throw new InvalidOperationException("This VM needs the combined WINQ engine, which includes your QEMU fork and virglrenderer.");
 
         string props = await NativeToolRunner.RunCheckedAsync(
             qemuExe, ["-device", "virtio-vga-gl,help"], Path.GetDirectoryName(qemuExe),
             cancellation: cancellation).ConfigureAwait(false);
         if (!props.Contains("venus=", StringComparison.Ordinal))
-            throw new InvalidOperationException("Select a WINQ QEMU engine with Venus support for Linux VMs.");
+            throw new InvalidOperationException("Select a WINQ QEMU engine with Venus support for Windows and Linux VMs.");
     }
 
     internal static Task<string> SetupAsync(
         string engineRoot, string vmDirectory, string iso, int diskGiB, int cpus, int memoryMiB,
-        CancellationToken cancellation) =>
+        CancellationToken cancellation, bool windows = false, string virtioIso = "", string venusIso = "") =>
         Task.Run(() => AtomicFileStore.WithNamedMutex(
             $"Local\\ReimsManager.VmMutation.{AtomicFileStore.VmMutexIdentity(vmDirectory)}", 5000,
             "Another VM operation is in progress. Wait for it to finish, then retry.",
-            () => SetupCoreAsync(engineRoot, vmDirectory, iso, diskGiB, cpus, memoryMiB, cancellation)
+            () => SetupCoreAsync(engineRoot, vmDirectory, iso, diskGiB, cpus, memoryMiB, cancellation, windows, virtioIso, venusIso)
                 .GetAwaiter().GetResult()), cancellation);
 
     private static async Task<string> SetupCoreAsync(
         string engineRoot, string vmDirectory, string iso, int diskGiB, int cpus, int memoryMiB,
-        CancellationToken cancellation)
+        CancellationToken cancellation, bool windows, string virtioIso, string venusIso)
     {
         AtomicFileStore.AssertVmStopped(vmDirectory);
         string configPath = Path.Combine(vmDirectory, "state", "config.json");
         if (File.Exists(configPath))
             throw new InvalidOperationException("This VM already has a configuration.");
-        iso = ValidateInstaller(iso);
+        string guest = windows ? "Windows" : "Linux";
+        iso = ValidateIso(iso, $"{guest} x86-64 installer");
+        if (windows) {
+            virtioIso = ValidateDriverIso(virtioIso, "VirtIO Windows driver");
+            venusIso = ValidateDriverIso(venusIso, "Venus Windows driver");
+        }
         if (diskGiB is < 64 or > 2048 || cpus < 1 || cpus > Math.Min(64, Environment.ProcessorCount) ||
             memoryMiB is < 4096 or > 131072 || memoryMiB % 4 != 0)
-            throw new ArgumentException("The Linux VM disk, CPU or memory allocation is out of range.");
+            throw new ArgumentException("The VM disk, CPU or memory allocation is out of range.");
 
         string qemu = NativeToolRunner.ResolveEngineTool(engineRoot, "qemu");
         await RequireVenusAsync(engineRoot, qemu, cancellation).ConfigureAwait(false);
@@ -82,7 +90,7 @@ internal static class NativeLinuxProfile
 
         var (qmp, ssh) = NativeOpenCoreService.AllocateNewVmPorts(engineRoot, vmDirectory);
         var config = new JsonObject {
-            ["schema"] = 1, ["guest_os"] = "linux",
+            ["schema"] = 1, ["guest_os"] = windows ? "windows" : "linux",
             ["engine_root"] = Path.GetFullPath(engineRoot), ["qemu_executable"] = Path.GetFullPath(qemu),
             ["cpus"] = cpus, ["memory_mib"] = memoryMiB, ["disk_gib"] = diskGiB,
             ["iso"] = iso, ["media_kind"] = "cdrom", ["connect_installer"] = true,
@@ -91,14 +99,21 @@ internal static class NativeLinuxProfile
             ["mac"] = NativeOpenCoreService.GenerateRandomMac(), ["qmp_port"] = qmp, ["ssh_port"] = ssh,
             ["network"] = new JsonObject { ["mode"] = "nat" }
         };
+        if (windows) {
+            config["virtio_iso"] = virtioIso;
+            config["venus_iso"] = venusIso;
+        }
         AtomicFileStore.WriteJsonAtomic(configPath, config, engineRoot, vmDirectory);
-        return "Linux VM prepared. Install the distribution from its ISO, then use its package manager to set up Mesa Venus if needed.";
+        return windows
+            ? "Windows VM prepared. In Windows Setup, load the VirtIO storage driver to find the disk. Install the Venus driver inside Windows."
+            : "Linux VM prepared. Install the distribution from its ISO, then use its package manager to set up Mesa Venus if needed.";
     }
 
     internal static List<string> BuildArguments(
         JsonObject config, string vmDirectory, bool paused, bool withoutInstaller, bool coldReboot)
     {
         static string QPath(string value) => value.Replace('\\', '/').Replace(",", ",,");
+        bool windows = config["guest_os"]?.GetValue<string>() == "windows";
         string firmwareCode = config["firmware_code"]!.GetValue<string>();
         int cpus = config["cpus"]!.GetValue<int>();
         int memory = config["memory_mib"]!.GetValue<int>();
@@ -111,7 +126,7 @@ internal static class NativeLinuxProfile
         };
         var args = new List<string> {
             "-L", Path.GetDirectoryName(firmwareCode)!,
-            "-name", "WINQ Linux", "-machine", "q35,hpet=off", "-accel", "whpx", "-cpu", "host",
+            "-name", windows ? "WINQ Windows" : "WINQ Linux", "-machine", "q35,hpet=off", "-accel", "whpx", "-cpu", "host",
             "-smp", $"{cpus},sockets=1,cores={cpus},threads=1", "-m", $"{memory}M",
             "-drive", $"if=pflash,format=raw,readonly=on,file={QPath(firmwareCode)}",
             "-drive", $"if=pflash,format=raw,file={QPath(config["firmware_vars"]!.GetValue<string>())}",
@@ -127,6 +142,10 @@ internal static class NativeLinuxProfile
             args.AddRange(["-drive", $"id=installer,if=none,format=raw,media=cdrom,readonly=on,file={iso}",
                 "-device", "ide-cd,bus=ide.0,drive=installer,bootindex=1"]);
         }
+        if (windows) {
+            AddDriverCd("virtio_iso", "virtio-drivers", 1);
+            AddDriverCd("venus_iso", "venus-drivers", 2);
+        }
         if (config["audio"]?.GetValue<string>() == "dsound") {
             args.AddRange(["-audiodev", "dsound,id=snd0", "-device", "virtio-sound-pci,audiodev=snd0"]);
         }
@@ -136,5 +155,12 @@ internal static class NativeLinuxProfile
         }
         if (paused) args.Add("-S");
         return args;
+
+        void AddDriverCd(string key, string id, int port)
+        {
+            if (config[key]?.GetValue<string>() is { Length: > 0 } iso)
+                args.AddRange(["-drive", $"id={id},if=none,format=raw,media=cdrom,readonly=on,file={QPath(iso)}",
+                    "-device", $"ide-cd,bus=ide.{port},drive={id}"]);
+        }
     }
 }

@@ -134,6 +134,8 @@ internal static partial class NativeStatusService
             ["state"] = state,
             ["prepared"] = prepared,
             ["guest_os"] = config?["guest_os"]?.GetValue<string>() ?? "macos",
+            ["virtio_iso"] = config?["virtio_iso"]?.GetValue<string>() ?? "",
+            ["venus_iso"] = config?["venus_iso"]?.GetValue<string>() ?? "",
             ["snapshots"] = snapshots,
             ["taps"] = tapsJson,
             ["adapters"] = adaptersJson,
@@ -363,7 +365,7 @@ internal static partial class NativeStatusService
             throw new InvalidOperationException("Dedicated TAP RouterDiscovery changed outside Manager; inspect before reapplying or starting IPv6.");
     }
 
-    internal static async Task<string> GetPrerequisitesJsonAsync(string engineRoot, string toolsRoot, int cpus, int memoryMiB, CancellationToken cancellation, bool allowDeferredEngine = false, bool linux = false)
+    internal static async Task<string> GetPrerequisitesJsonAsync(string engineRoot, string toolsRoot, int cpus, int memoryMiB, CancellationToken cancellation, bool allowDeferredEngine = false, bool venus = false)
     {
         var checks = new JsonArray();
         bool restartRequired = false;
@@ -402,7 +404,7 @@ internal static partial class NativeStatusService
             bool hasOpenSsh = File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh-keygen.exe")) &&
                               File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe"));
             checks.Add(new JsonObject {
-                ["id"] = "openssh", ["label"] = "OpenSSH Client", ["ready"] = hasOpenSsh, ["required"] = !linux,
+                ["id"] = "openssh", ["label"] = "OpenSSH Client", ["ready"] = hasOpenSsh, ["required"] = !venus,
                 ["message"] = hasOpenSsh ? "SSH と鍵作成ツールを検出しました。" : "Windows のオプション機能で OpenSSH クライアントを追加してください。管理者権限が必要です。"
             });
         } catch (Exception ex) {
@@ -422,8 +424,8 @@ internal static partial class NativeStatusService
         } else {
             try {
                 VerifyEnginePackage(engineRoot);
-                if (linux)
-                    await NativeLinuxProfile.RequireVenusAsync(engineRoot, NativeToolRunner.ResolveEngineTool(engineRoot, "qemu"), cancellation).ConfigureAwait(false);
+                if (venus)
+                    await NativeVenusProfile.RequireVenusAsync(engineRoot, NativeToolRunner.ResolveEngineTool(engineRoot, "qemu"), cancellation).ConfigureAwait(false);
                 checks.Add(new JsonObject {
                     ["id"] = "engine", ["label"] = "Reims engine / firmware", ["ready"] = true,
                     ["message"] = "固定版 QEMU・DLL・OpenCore・OVMF・GPU ROM を検出しました。"
@@ -435,22 +437,22 @@ internal static partial class NativeStatusService
 
         bool hasPython = File.Exists(Path.Combine(toolsRoot, "python", "python.exe"));
         checks.Add(new JsonObject {
-            ["id"] = "runtimes", ["label"] = "Manager runtimes", ["ready"] = hasPython, ["required"] = !linux,
+            ["id"] = "runtimes", ["label"] = "Manager runtimes", ["ready"] = hasPython, ["required"] = !venus,
             ["message"] = hasPython ? "同梱 Python を検出しました。" : "Manager の完全な配布パッケージを再展開してください。同梱 Python がありません。"
         });
 
         bool isGgEngine = IsGoldenGateEngine(engineRoot);
-        if (!linux && allowDeferredEngine && !hasEngineRoot) {
+        if (!venus && allowDeferredEngine && !hasEngineRoot) {
             checks.Add(new JsonObject {
                 ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["required"] = false, ["ready"] = true,
                 ["message"] = "選択した構成に合わせて次段階で準備します。"
             });
-        } else if (!linux && isGgEngine) {
+        } else if (!venus && isGgEngine) {
             checks.Add(new JsonObject {
                 ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["ready"] = true,
                 ["message"] = "Golden Gate (ReimsGraphics) 用のゲスト拡張がエンジンに同梱されています。"
             });
-        } else if (!linux) {
+        } else if (!venus) {
             try {
                 string pinId = await CheckGuestBridgeReleaseAsync(cancellation).ConfigureAwait(false);
                 checks.Add(new JsonObject {

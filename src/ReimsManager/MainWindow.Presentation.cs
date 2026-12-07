@@ -112,9 +112,11 @@ public partial class MainWindow
         foreach (UIElement field in new UIElement[] { Memory, MemorySlider, Cpus, HardwareIsoPath, GuestHost, Tap, UsbBackend,
             HardwareIso, HardwareIsoBrowseButton, Nat, Bridge, Sound, Microphone })
             field.IsEnabled = editHardware;
-        HardwareIsoEjectButton.Visibility = IsLinuxVm ? Visibility.Visible : Visibility.Collapsed;
+        HardwareIsoEjectButton.Visibility = IsVenusVm ? Visibility.Visible : Visibility.Collapsed;
         HardwareIsoEjectButton.IsEnabled = editHardware;
-        if (IsLinuxVm) Microphone.IsEnabled = false;
+        HardwareDriverMedia.Visibility = IsWindowsVm ? Visibility.Visible : Visibility.Collapsed;
+        HardwareDriverMedia.IsEnabled = editHardware;
+        if (IsVenusVm) Microphone.IsEnabled = false;
         if (DiskSize is not null) DiskSize.IsEnabled = !IsUiBusy && CanOperate("ExpandDisk");
         if (Iso is not null) Iso.IsEnabled = NewDiskSize.IsEnabled = StartAfterSetup.IsEnabled = !IsUiBusy && CanOperate("Setup");
         if (GoldenGateSetupCheck is not null) GoldenGateSetupCheck.IsEnabled = !IsUiBusy && CanOperate("Setup");
@@ -123,11 +125,11 @@ public partial class MainWindow
             ? Visibility.Visible : Visibility.Collapsed;
         Physical.IsEnabled = BridgeTap.IsEnabled = !IsUiBusy && CanOperate("CreateBridge");
         bool canRes = !IsUiBusy && loadedHardware && (CanOperate("SetHardware") || CanOperate("ApplyResolution"));
-        Resolution.IsEnabled = canRes && !IsLinuxVm;
+        Resolution.IsEnabled = canRes && !IsVenusVm;
         if (ConsoleResolution is not null) ConsoleResolution.IsEnabled = !IsUiBusy && loadedHardware && CanOperate("ApplyResolution");
         if (ConnectIso is not null) {
             ConnectIso.IsEnabled = !IsUiBusy && HasVm;
-            ConnectIso.Content = IsLinuxVm ? "Boot from installer once" : UiText.T("次回起動時にインストーラーを接続");
+            ConnectIso.Content = IsVenusVm ? "Boot from installer once" : UiText.T("次回起動時にインストーラーを接続");
         }
         if (CopyToGuestButton is not null && CopyFromGuestButton is not null) {
             var clipVis = CanOperate("Clipboard") ? Visibility.Visible : Visibility.Collapsed;
