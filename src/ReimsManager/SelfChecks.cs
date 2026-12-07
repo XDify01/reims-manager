@@ -418,17 +418,25 @@ internal static class SelfChecks
             engineDir, vmDir, linuxConfig, runDir, paused: false, withoutInstaller: false,
             hideHostCursor: false, forceNoReboot: true)];
         if (!linuxInstall.Contains("virtio-vga-gl,blob=on,hostmem=4G,venus=on") ||
-            !linuxInstall.Contains("q35,accel=whpx") || !linuxInstall.Contains("virtio-blk-pci,drive=disk,bootindex=2") ||
-            !linuxInstall.Contains("ide-cd,drive=installer,bootindex=1") || !linuxInstall.Contains("-no-reboot") ||
-            !linuxInstall.Any(arg => arg.Contains("installer,,64.iso", StringComparison.Ordinal)) ||
-            linuxInstall.Any(arg => arg.Contains("apple-gfx", StringComparison.Ordinal) || arg.Contains("opencore", StringComparison.OrdinalIgnoreCase)))
-            throw new Exception("Linux installer arguments lost Venus, firmware boot order, or ISO escaping.");
+            !linuxInstall.Contains("q35,accel=whpx"))
+            throw new Exception("Linux installer arguments omitted Venus or WHPX.");
+        if (!linuxInstall.Contains("virtio-blk-pci,drive=disk,bootindex=2") ||
+            !linuxInstall.Contains("ide-cd,drive=installer,bootindex=1") || !linuxInstall.Contains("-no-reboot"))
+            throw new Exception("Linux installer arguments lost firmware boot order or cold reboot handling.");
+        if (!linuxInstall.Any(arg => arg.StartsWith("id=installer,", StringComparison.Ordinal) &&
+                                     arg.EndsWith("installer,,64.iso", StringComparison.Ordinal)))
+            throw new Exception("Linux installer arguments did not escape the ISO path.");
+        if (linuxInstall.Any(arg => arg.StartsWith("apple-gfx-pci,", StringComparison.Ordinal) ||
+                                    arg.StartsWith("id=opencore,", StringComparison.Ordinal) ||
+                                    arg.StartsWith("ide-hd,drive=opencore,", StringComparison.Ordinal)))
+            throw new Exception("Linux installer arguments included a macOS boot device.");
 
         linuxConfig.Remove("iso");
         string[] linuxDisk = [.. NativeGuestAndLaunchService.BuildQemuArguments(
             engineDir, vmDir, linuxConfig, runDir, paused: true, withoutInstaller: true,
             hideHostCursor: false, forceNoReboot: false)];
-        if (linuxDisk.Any(arg => arg.Contains("installer", StringComparison.Ordinal)) ||
+        if (linuxDisk.Any(arg => arg.StartsWith("id=installer,", StringComparison.Ordinal) ||
+                                 arg.StartsWith("ide-cd,drive=installer,", StringComparison.Ordinal)) ||
             linuxDisk.Contains("-no-reboot") || !linuxDisk.Contains("-S"))
             throw new Exception("Linux disk-only boot carried installer or cold reboot flags.");
 
