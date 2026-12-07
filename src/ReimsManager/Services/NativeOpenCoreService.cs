@@ -1179,20 +1179,18 @@ internal static partial class NativeOpenCoreService
         }).ToArray();
         var pair = (
             from boot in files
-            where boot.Nonempty && boot.Normalized.EndsWith(bootSuffix, StringComparison.OrdinalIgnoreCase)
+            where boot.Normalized.EndsWith(bootSuffix, StringComparison.OrdinalIgnoreCase)
             let versionPath = boot.Normalized[..^"boot.efi".Length] + "SystemVersion.plist"
             from version in files
             where version.Nonempty && version.Normalized.Equals(versionPath, StringComparison.OrdinalIgnoreCase)
+            orderby boot.Nonempty descending
             select (Boot: boot.Path, Version: version.Path)
         ).FirstOrDefault();
         if (pair.Boot is null)
-            throw new InvalidDataException($"7-Zip found no nonempty boot.efi and SystemVersion.plist pair in the same installer volume. Image listing: {listingPath}");
+            throw new InvalidDataException($"7-Zip found no boot.efi and nonempty SystemVersion.plist pair in the same installer volume. Image listing: {listingPath}");
 
         await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", "-spd", $"-o{inspection}", "--", fullIso, pair.Version, pair.Boot],
             timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
-        if (new FileInfo(Path.Combine(inspection, "boot.efi")).Length == 0)
-            throw new InvalidDataException($"7-Zip extracted an empty boot.efi from {pair.Boot}. Image listing: {listingPath}");
-
         string inspectPy = NativeStatusService.ResolveScriptAssetPath("opencore/installer-media.py");
         string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", inspectPy, fullIso, inspection], cancellation: cancellation).ConfigureAwait(false);
         var mediaObj = JsonNode.Parse(mediaJson)!.AsObject();

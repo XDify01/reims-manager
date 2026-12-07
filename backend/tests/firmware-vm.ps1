@@ -159,6 +159,9 @@ efi[128:132]=b'PE\0\0'; struct.pack_into('<H',efi,132,0x8664)
     [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'boot.efi'), $badPe)
     & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
     Assert-Condition ($LASTEXITCODE -ne 0) 'ARM64 booters are refused'
+    [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'boot.efi'), [byte[]]::new(0))
+    $parsed = & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory | ConvertFrom-Json
+    Assert-Condition ($LASTEXITCODE -eq 0 -and $parsed.boot_architecture -eq 'unknown') 'An empty extracted booter leaves offline architecture verification unknown'
     [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'media.iso'), [byte[]]::new(32775))
     & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
     Assert-Condition ($LASTEXITCODE -ne 0) 'Unknown containers are refused even with an .iso suffix'

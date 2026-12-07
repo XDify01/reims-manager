@@ -90,10 +90,13 @@ def main():
     kind, container = media_format(image)
     version = plistlib.loads((folder / 'SystemVersion.plist').read_bytes())
     booter = (folder / 'boot.efi').read_bytes()
-    verify_booter(booter)
+    # Some Apple recovery images expose an empty booter to 7-Zip but boot
+    # through OpenCore. Record that offline architecture verification was unavailable.
+    if booter:
+        verify_booter(booter)
     print(json.dumps({
         'schema': 1, 'path': str(image), 'bytes': image.stat().st_size,
-        'container': container, 'media_kind': kind, 'boot_architecture': 'x86_64',
+        'container': container, 'media_kind': kind, 'boot_architecture': 'x86_64' if booter else 'unknown',
         'product_version': version['ProductVersion'], 'product_build': version['ProductBuildVersion'],
     }))
 
