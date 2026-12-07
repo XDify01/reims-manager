@@ -1,12 +1,21 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$MsysRoot,[switch]$WinQ)
+param([Parameter(Mandatory)][string]$MsysRoot,[switch]$WinQ,[string]$ExistingQemuDirectory)
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . "$repo/backend/engine-package.ps1"
 $pin=if ($WinQ) {
     Get-Content -Raw -LiteralPath "$repo/backend/winq-engine-lock.json" | ConvertFrom-Json -AsHashtable
 } else { Get-ReimsEngineLock }
+if ($ExistingQemuDirectory) {
+    if (!$WinQ) { throw '-ExistingQemuDirectory requires -WinQ.' }
+    $ExistingQemuDirectory=[IO.Path]::GetFullPath($ExistingQemuDirectory)
+    foreach ($name in @('qemu-system-x86_64.exe','qemu-img.exe','qemu-io.exe','reims_vgpu_c.dll','libvirglrenderer-1.dll')) {
+        if (!(Test-Path -LiteralPath (Join-Path $ExistingQemuDirectory $name) -PathType Leaf)) {
+            throw "Existing QEMU directory is missing $name."
+        }
+    }
+}
 $work=Join-Path $repo '.work/engine-build'
 if (Test-Path -LiteralPath $work) { throw 'Use a fresh engine build directory.' }
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -79,15 +88,19 @@ if ($WinQ) {
     $env:WINQ_REIMS_SOURCE=$source
     $env:WINQ_VIRGL_SOURCE=$virglSource
     $env:WINQ_VIRGL_PREFIX=$virglPrefix
-    Invoke-ReimsMsys 'set -e; cd "$(cygpath -u "$WINQ_VIRGL_SOURCE")"; build="$(cygpath -u "$WINQ_VIRGL_PREFIX")-build"; CC=clang CXX=clang++ meson setup "$build" --prefix="$(cygpath -m "$WINQ_VIRGL_PREFIX")" --libdir=lib --buildtype=release -Dvenus=true -Dvideo=true -Dtests=false; meson compile -C "$build"; meson install -C "$build" --no-rebuild'
+    if (!$ExistingQemuDirectory) {
+        Invoke-ReimsMsys 'set -e; cd "$(cygpath -u "$WINQ_VIRGL_SOURCE")"; build="$(cygpath -u "$WINQ_VIRGL_PREFIX")-build"; CC=clang CXX=clang++ meson setup "$build" --prefix="$(cygpath -m "$WINQ_VIRGL_PREFIX")" --libdir=lib --buildtype=release -Dvenus=true -Dvideo=true -Dtests=false; meson compile -C "$build"; meson install -C "$build" --no-rebuild'
+    }
 
     Push-Location $source
     try {
         Invoke-ReimsMsys 'MSYS2_ARG_CONV_EXCL="*" make -C firmware OS=Windows_NT BUILD="$(cygpath -m "$CARGO_TARGET_DIR")/firmware" rom'
         cargo xtask dist --platform vulkan --profile release
         if ($LASTEXITCODE -ne 0) { throw 'Native Reims distribution build failed.' }
-        New-Item -ItemType Directory -Path "$source/build/qemu" -Force | Out-Null
-        Invoke-ReimsMsys 'set -e; cd "$(cygpath -u "$WINQ_REIMS_SOURCE")/build/qemu"; export PKG_CONFIG_PATH="$(cygpath -u "$CARGO_TARGET_DIR")/dist-vulkan/lib/pkgconfig:$(cygpath -u "$WINQ_VIRGL_PREFIX")/lib/pkgconfig"; WINDRES=llvm-windres CC_LD=lld CXX_LD=lld ../../vendor/qemu/configure --target-list=x86_64-softmmu --cc=clang --cxx=clang++ --extra-ldflags=-fuse-ld=lld --enable-whpx --disable-kvm --disable-hvf --enable-pvg --enable-opengl --enable-virglrenderer --enable-libusb --enable-sdl --enable-slirp --disable-gtk --disable-vnc --disable-spice --disable-gnutls --disable-curses --disable-nettle --disable-rust --disable-werror --disable-docs && ninja -j4 qemu-system-x86_64.exe qemu-img.exe qemu-io.exe'
+        if (!$ExistingQemuDirectory) {
+            New-Item -ItemType Directory -Path "$source/build/qemu" -Force | Out-Null
+            Invoke-ReimsMsys 'set -e; cd "$(cygpath -u "$WINQ_REIMS_SOURCE")/build/qemu"; export PKG_CONFIG_PATH="$(cygpath -u "$CARGO_TARGET_DIR")/dist-vulkan/lib/pkgconfig:$(cygpath -u "$WINQ_VIRGL_PREFIX")/lib/pkgconfig"; WINDRES=llvm-windres CC_LD=lld CXX_LD=lld ../../vendor/qemu/configure --target-list=x86_64-softmmu --cc=clang --cxx=clang++ --extra-ldflags=-fuse-ld=lld --enable-whpx --disable-kvm --disable-hvf --enable-pvg --enable-opengl --enable-virglrenderer --enable-libusb --enable-sdl --enable-slirp --disable-gtk --disable-vnc --disable-spice --disable-gnutls --disable-curses --disable-nettle --disable-rust --disable-werror --disable-docs && ninja -j4 qemu-system-x86_64.exe qemu-img.exe qemu-io.exe'
+        }
     } finally { Pop-Location }
 } else {
     & "$source/scripts/windows/build.ps1" -Profile release
@@ -106,7 +119,11 @@ foreach ($tree in $trees) {
 $package=Join-Path $work 'package'
 $python=Join-Path $MsysRoot 'ucrt64/bin/python.exe'
 $extra=@()
-if ($WinQ) { $extra+=@("--winq","--virgl-source",$virglSource,"--virgl-prefix",$virglPrefix,"--reims-dist",(Join-Path $env:CARGO_TARGET_DIR "dist-vulkan")) }
+if ($WinQ) {
+    $extra+=@('--winq','--virgl-source',$virglSource,'--reims-dist',(Join-Path $env:CARGO_TARGET_DIR 'dist-vulkan'))
+    if ($ExistingQemuDirectory) { $extra+=@('--existing-winq',$ExistingQemuDirectory) }
+    else { $extra+=@('--virgl-prefix',$virglPrefix) }
+}
 if ($libusbSource) { $extra+=@('--libusb-source',$libusbSource,'--libusb-build',$libusbPrefix,'--iphone-driver-package',$driverPackage) }
 & $python -X utf8 "$PSScriptRoot/package_engine.py" --source $source --msys $MsysRoot --downloads $downloads --sevenzip $seven --output $package @extra
 if ($LASTEXITCODE -ne 0) { throw 'Engine packaging failed.' }

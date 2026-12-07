@@ -179,6 +179,7 @@ def main():
     parser.add_argument('--winq', action='store_true', help='Use the combined WINQ engine source pins')
     parser.add_argument('--virgl-source', type=Path, help='Clean pinned virglrenderer checkout')
     parser.add_argument('--virgl-prefix', type=Path, help='Isolated virglrenderer install prefix')
+    parser.add_argument('--existing-winq', type=Path, help='Locally built WINQ executables and DLLs')
     args = parser.parse_args()
     lock_name = 'winq-engine-lock.json' if args.winq else 'engine-lock.json'
     lock = json.loads((Path(__file__).parent.parent/'backend'/lock_name).read_text())
@@ -186,15 +187,18 @@ def main():
 
 
 def package_engine(args, lock):
-    qemu = args.qemu_build or args.source/'build/qemu'
+    existing_winq = getattr(args, 'existing_winq', None)
+    qemu = existing_winq or args.qemu_build or args.source/'build/qemu'
     qemu_source = args.qemu_source or args.source/'vendor/qemu'
     validate_sources(args.source, qemu_source, lock)
     usb = libusb_inputs(args, lock)
     virgl_pin = lock['sources'].get('virglrenderer')
     virgl_source = getattr(args, 'virgl_source', None)
     virgl_prefix = getattr(args, 'virgl_prefix', None)
+    if existing_winq is not None and (not virgl_pin or args.reims_dist is None):
+        raise ValueError('An existing WINQ build requires WINQ pins and the Reims assets')
     if virgl_pin:
-        if virgl_source is None or virgl_prefix is None:
+        if virgl_source is None or (virgl_prefix is None and existing_winq is None):
             raise ValueError('WINQ packaging requires the pinned virglrenderer checkout and install prefix')
         validate_source(virgl_source, 'virglrenderer', virgl_pin)
     elif virgl_source is not None or virgl_prefix is not None:
@@ -217,7 +221,7 @@ def package_engine(args, lock):
         (out/folder).mkdir(parents=True, exist_ok=True)
     runtime = args.msys/'ucrt64/bin'
     seeds = [qemu/n for n in ('qemu-system-x86_64.exe', 'qemu-img.exe', 'qemu-io.exe')]
-    seeds += [library/'reims_vgpu_c.dll']
+    seeds += [(existing_winq or library)/'reims_vgpu_c.dll']
     # Vulkan is loaded dynamically, so the PE import table cannot discover it.
     seeds += [runtime/'vulkan-1.dll', args.sevenzip/'7z.exe', args.sevenzip/'7z.dll']
     search = [library, qemu, args.sevenzip, runtime]
@@ -226,8 +230,10 @@ def package_engine(args, lock):
         seeds += [dll, api]  # libusbK is dynamically loaded, absent from PE imports.
         search = [dll.parent, api.parent] + search
     if virgl_pin:
-        virgl = virgl_prefix/'bin/libvirglrenderer-1.dll'
+        virgl = (existing_winq or virgl_prefix/'bin')/'libvirglrenderer-1.dll'
         seeds.append(virgl)
+        if existing_winq is not None:
+            search.remove(virgl.parent)
         search.insert(0, virgl.parent)
     collect_dlls(seeds, out/'bin', search, Path(os.environ['SystemRoot'])/'System32')
     bios = qemu_source/'pc-bios'
@@ -280,6 +286,8 @@ def package_engine(args, lock):
     files = {p.relative_to(out).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
              for p in sorted(out.rglob('*')) if p.is_file()}
     manifest = dict(schema=1, id=lock['id'], sources=lock['sources'], paths=paths, files=files)
+    if existing_winq is not None:
+        manifest['binary_origin'] = 'local-winq-build'
     (out/'reims-engine.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
 
 

@@ -96,6 +96,17 @@ class PackagingTests(unittest.TestCase):
                     write(args.virgl_source/'COPYING', b'virgl license')
                     write(args.virgl_prefix/'bin/libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
                     write(args.virgl_prefix/'bin/virgl-dependency.dll', pe())
+                if split and winq:
+                    args.existing_winq = root/'existing-winq'
+                    for name in ('qemu-system-x86_64.exe', 'qemu-img.exe', 'qemu-io.exe'):
+                        write(args.existing_winq/name, pe('staged-dependency.dll'))
+                    write(args.existing_winq/'staged-dependency.dll', pe())
+                    write(args.existing_winq/'libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
+                    write(args.existing_winq/'virgl-dependency.dll', pe())
+                    release_library = pe('staged-dependency.dll')
+                    write(args.existing_winq/'reims_vgpu_c.dll', release_library)
+                    write(build/'qemu-system-x86_64.exe', pe('unavailable-build-dependency.dll'))
+                    args.virgl_prefix = None
                 driver_pin = None
                 if usb:
                     args.libusb_source, args.libusb_build, args.iphone_driver_package = root/'libusb', root/'usb-install', root/'driver'
@@ -109,7 +120,12 @@ class PackagingTests(unittest.TestCase):
                     package.package_engine(args, lock)
                     validate.assert_called_once_with(source, qemu_source, lock)
                 self.assertEqual((args.output/'bin/reims_vgpu_c.dll').read_bytes(), release_library)
-                self.assertTrue((args.output/'bin/runtime-dependency.dll').is_file())
+                if split and winq:
+                    self.assertTrue((args.output/'bin/staged-dependency.dll').is_file())
+                    manifest = json.loads((args.output/'reims-engine.json').read_text())
+                    self.assertEqual(manifest['binary_origin'], 'local-winq-build')
+                else:
+                    self.assertTrue((args.output/'bin/runtime-dependency.dll').is_file())
                 self.assertTrue((args.output/'bin/vulkan-1.dll').is_file())
                 if winq:
                     self.assertTrue((args.output/'bin/libvirglrenderer-1.dll').is_file())
