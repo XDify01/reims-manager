@@ -24,8 +24,16 @@ internal static class NativeLinuxProfile
         return Path.GetFullPath(iso);
     }
 
-    internal static async Task RequireVenusAsync(string qemuExe, CancellationToken cancellation)
+    internal static async Task RequireVenusAsync(string engineRoot, string qemuExe, CancellationToken cancellation)
     {
+        string manifestPath = Path.Combine(engineRoot, "reims-engine.json");
+        if (!File.Exists(manifestPath))
+            throw new InvalidOperationException("Linux VMs require the combined WINQ engine package. Install it through Engine Setup.");
+        var manifest = AtomicFileStore.ReadJsonNode(manifestPath, 4 * 1024 * 1024).AsObject();
+        var pin = NativeStatusService.ResolveMatchingEnginePin(manifest);
+        if (pin["sources"]?["virglrenderer"] is null)
+            throw new InvalidOperationException("This Linux VM needs the combined WINQ engine, which includes your QEMU fork and virglrenderer.");
+
         string props = await NativeToolRunner.RunCheckedAsync(
             qemuExe, ["-device", "virtio-vga-gl,help"], Path.GetDirectoryName(qemuExe),
             cancellation: cancellation).ConfigureAwait(false);
@@ -56,7 +64,7 @@ internal static class NativeLinuxProfile
             throw new ArgumentException("The Linux VM disk, CPU or memory allocation is out of range.");
 
         string qemu = NativeToolRunner.ResolveEngineTool(engineRoot, "qemu");
-        await RequireVenusAsync(qemu, cancellation).ConfigureAwait(false);
+        await RequireVenusAsync(engineRoot, qemu, cancellation).ConfigureAwait(false);
         string firmware = NativeOpenCoreService.ResolveDefaultFirmwareDir(engineRoot, null);
         var (firmwareCode, varsTemplate, _) = NativeOpenCoreService.ResolveFirmwarePair(engineRoot, vmDirectory, null, firmware);
         firmwareCode = AtomicFileStore.AssertArtifactPath(firmwareCode, engineRoot, vmDirectory);
@@ -103,7 +111,7 @@ internal static class NativeLinuxProfile
         };
         var args = new List<string> {
             "-L", Path.GetDirectoryName(firmwareCode)!,
-            "-name", "WINQ Linux", "-machine", "q35,accel=whpx", "-cpu", "host",
+            "-name", "WINQ Linux", "-machine", "q35,hpet=off", "-accel", "whpx", "-cpu", "host",
             "-smp", $"{cpus},sockets=1,cores={cpus},threads=1", "-m", $"{memory}M",
             "-drive", $"if=pflash,format=raw,readonly=on,file={QPath(firmwareCode)}",
             "-drive", $"if=pflash,format=raw,file={QPath(config["firmware_vars"]!.GetValue<string>())}",
@@ -117,7 +125,7 @@ internal static class NativeLinuxProfile
         if (!withoutInstaller) {
             string iso = QPath(config["iso"]!.GetValue<string>());
             args.AddRange(["-drive", $"id=installer,if=none,format=raw,media=cdrom,readonly=on,file={iso}",
-                "-device", "ide-cd,drive=installer,bootindex=1"]);
+                "-device", "ide-cd,bus=ide.0,drive=installer,bootindex=1"]);
         }
         if (config["audio"]?.GetValue<string>() == "dsound") {
             args.AddRange(["-audiodev", "dsound,id=snd0", "-device", "virtio-sound-pci,audiodev=snd0"]);

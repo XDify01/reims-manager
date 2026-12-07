@@ -423,7 +423,7 @@ internal static partial class NativeStatusService
             try {
                 VerifyEnginePackage(engineRoot);
                 if (linux)
-                    await NativeLinuxProfile.RequireVenusAsync(NativeToolRunner.ResolveEngineTool(engineRoot, "qemu"), cancellation).ConfigureAwait(false);
+                    await NativeLinuxProfile.RequireVenusAsync(engineRoot, NativeToolRunner.ResolveEngineTool(engineRoot, "qemu"), cancellation).ConfigureAwait(false);
                 checks.Add(new JsonObject {
                     ["id"] = "engine", ["label"] = "Reims engine / firmware", ["ready"] = true,
                     ["message"] = "固定版 QEMU・DLL・OpenCore・OVMF・GPU ROM を検出しました。"

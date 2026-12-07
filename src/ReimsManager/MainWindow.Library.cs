@@ -180,7 +180,7 @@ public partial class MainWindow
 
             if (request.Linux)
                 await Services.NativeLinuxProfile.RequireVenusAsync(
-                    Services.NativeToolRunner.ResolveEngineTool(settings.EngineRoot, "qemu"), statusCancellation.Token);
+                    settings.EngineRoot, Services.NativeToolRunner.ResolveEngineTool(settings.EngineRoot, "qemu"), statusCancellation.Token);
 
             var entry = VmLibrary.Create(request.Vm.File, request.Vm.Directory);
             hardwareDirty = identityDirty = false;

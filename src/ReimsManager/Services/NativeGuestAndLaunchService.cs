@@ -339,7 +339,7 @@ internal static partial class NativeGuestAndLaunchService
         if (!accels.Split(['\r', '\n']).Any(l => l.Trim() == "whpx"))
             throw new InvalidOperationException("This QEMU was not built with WHPX.");
         if (linux) {
-            await NativeLinuxProfile.RequireVenusAsync(qemuExe, cancellation).ConfigureAwait(false);
+            await NativeLinuxProfile.RequireVenusAsync(engineRoot, qemuExe, cancellation).ConfigureAwait(false);
         } else {
             string gfxDriver = goldenGate ? "reims-graphics-pci" : "apple-gfx-pci";
             string gfxProps = await NativeToolRunner.RunCheckedAsync(qemuExe, ["-device", $"{gfxDriver},help"], Path.GetDirectoryName(qemuExe), cancellation: cancellation).ConfigureAwait(false);

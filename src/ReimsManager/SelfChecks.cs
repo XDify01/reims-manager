@@ -418,10 +418,10 @@ internal static class SelfChecks
             engineDir, vmDir, linuxConfig, runDir, paused: false, withoutInstaller: false,
             hideHostCursor: false, forceNoReboot: true)];
         if (!linuxInstall.Contains("virtio-vga-gl,blob=on,hostmem=4G,venus=on") ||
-            !linuxInstall.Contains("q35,accel=whpx"))
+            !linuxInstall.Contains("q35,hpet=off") || !linuxInstall.Contains("whpx"))
             throw new Exception("Linux installer arguments omitted Venus or WHPX.");
         if (!linuxInstall.Contains("virtio-blk-pci,drive=disk,bootindex=2") ||
-            !linuxInstall.Contains("ide-cd,drive=installer,bootindex=1") || !linuxInstall.Contains("-no-reboot"))
+            !linuxInstall.Contains("ide-cd,bus=ide.0,drive=installer,bootindex=1") || !linuxInstall.Contains("-no-reboot"))
             throw new Exception("Linux installer arguments lost firmware boot order or cold reboot handling.");
         if (!linuxInstall.Any(arg => arg.StartsWith("id=installer,", StringComparison.Ordinal) &&
                                      arg.EndsWith("installer,,64.iso", StringComparison.Ordinal)))
@@ -436,7 +436,7 @@ internal static class SelfChecks
             engineDir, vmDir, linuxConfig, runDir, paused: true, withoutInstaller: true,
             hideHostCursor: false, forceNoReboot: false)];
         if (linuxDisk.Any(arg => arg.StartsWith("id=installer,", StringComparison.Ordinal) ||
-                                 arg.StartsWith("ide-cd,drive=installer,", StringComparison.Ordinal)) ||
+                                 arg.StartsWith("ide-cd,bus=ide.0,drive=installer,", StringComparison.Ordinal)) ||
             linuxDisk.Contains("-no-reboot") || !linuxDisk.Contains("-S"))
             throw new Exception("Linux disk-only boot carried installer or cold reboot flags.");
 
