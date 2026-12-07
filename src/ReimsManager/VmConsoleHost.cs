@@ -267,6 +267,12 @@ public sealed class VmConsoleHost : HwndHost
             // without activating a background window. GetWindowPlacement normalizes showCmd.
             placement.ShowCmd = ((long)Style & VisibleStyle) != 0 ? 8u : 0u; // SW_SHOWNA / SW_HIDE
             if (!SetWindowPlacement(window, ref placement)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+            if (Placement.ShowCmd == 3) { // SW_SHOWMAXIMIZED
+                // User32 can recalculate maximized geometry when applying the normal placement.
+                // Moving a maximized window preserves its saved normal rectangle.
+                if (!GetWindowRect(window, out var actual)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+                if (!actual.Equals(Bounds)) Position(window, 0, Bounds, Passive | 0x0400); // NOSENDCHANGING
+            }
             WriteLong(window, OwnerIndex, Owner); // Release our owner lease only after restoration succeeded.
         }
         public void Dispose() { if (Region != 0) DeleteObject(Region); Region = 0; }
