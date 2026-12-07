@@ -324,7 +324,7 @@ public partial class MainWindow : Window
         string audioLabel = audioOn ? (micOn ? UiText.T("スピーカー・マイク有効") : UiText.T("スピーカー有効")) : UiText.T("オーディオ無効");
         string isoPath = latest.TryGetProperty("iso", out var iv) ? iv.GetString() ?? "" : "";
         string isoPart = !string.IsNullOrWhiteSpace(isoPath) ? $"  ·  {Path.GetFileName(isoPath)}" : "";
-        OverviewMediaSummary.Text = $"{res}  ·  {audioLabel}{isoPart}";
+        OverviewMediaSummary.Text = IsVenusVm ? $"Venus  ·  {audioLabel}{isoPart}" : $"{res}  ·  {audioLabel}{isoPart}";
     }
 
     private void MemoryChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -580,7 +580,10 @@ public partial class MainWindow : Window
             InvalidField(DiskSize, UiText.T("現在より大きい容量を 64〜2048 GiB の範囲で指定してください。縮小はできません。"));
             return;
         }
-        if (!Confirm(UiText.Format($"仮想ディスクを {size} GiB に拡張します。macOS 側の APFS 拡張も必要です。"))) return;
+        string confirmation = IsVenusVm
+            ? UiText.Format($"仮想ディスクを {size} GiB に拡張します。VM 内のパーティションとファイルシステムも拡張してください。")
+            : UiText.Format($"仮想ディスクを {size} GiB に拡張します。macOS 側の APFS 拡張も必要です。");
+        if (!Confirm(confirmation)) return;
         await Operate("ExpandDisk", ["-DiskGiB", size.ToString()]);
     }
 

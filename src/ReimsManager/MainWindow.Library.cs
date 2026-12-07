@@ -157,7 +157,8 @@ public partial class MainWindow
                 ggEngineRoot = ResolveOrInstallGoldenGateEngineRoot(autoInstall: true);
                 if (ggEngineRoot is null) return;
                 if (!HasEngine) ConfigureEngine(ggEngineRoot);
-            } else if (!HasEngine && !SelectSetupEngine(continueToVm: true)) {
+            } else if (!HasEngine && !SelectSetupEngine(continueToVm: true,
+                    lockFile: request.GuestOs is "windows" or "linux" ? "winq-engine-lock.json" : "engine-lock.json")) {
                 return;
             }
         } catch (Exception error) { ShowError(error.Message); return; }
@@ -178,9 +179,11 @@ public partial class MainWindow
                 }
             }
 
-            if (request.GuestOs is "linux" or "windows")
+            if (request.GuestOs is "linux" or "windows") {
                 await Services.NativeVenusProfile.RequireVenusAsync(
                     settings.EngineRoot, Services.NativeToolRunner.ResolveEngineTool(settings.EngineRoot, "qemu"), statusCancellation.Token);
+                Services.NativeStatusService.VerifyEnginePackage(settings.EngineRoot, venus: true);
+            }
 
             var entry = VmLibrary.Create(request.Vm.File, request.Vm.Directory);
             hardwareDirty = identityDirty = false;

@@ -80,7 +80,12 @@ public partial class MainWindow
             ? Visibility.Visible : Visibility.Collapsed;
 
         bool unprepared = HasVm && currentState == "unprepared";
-        if (SetupCard is not null) SetupCard.Visibility = unprepared ? Visibility.Visible : Visibility.Collapsed;
+        if (SetupCard is not null) SetupCard.Visibility = unprepared && !IsVenusVm ? Visibility.Visible : Visibility.Collapsed;
+        var macOsVisibility = IsVenusVm ? Visibility.Collapsed : Visibility.Visible;
+        OverviewClipboardCard.Visibility = GuestToolsCard.Visibility = Arm64SupportCard.Visibility = macOsVisibility;
+        OverviewAdvancedDescription.Text = UiText.T(IsVenusVm ? "診断ログ" : "SMBIOS・OpenCore・ログ");
+        BootResolutionCard.Visibility = SharingSettingsCard.Visibility = SshPairingPanel.Visibility =
+            IdentityExpander.Visibility = OpenCoreMaintenanceCard.Visibility = macOsVisibility;
         if (OverviewReadyPanel is not null) OverviewReadyPanel.Visibility = HasVm && !unprepared ? Visibility.Visible : Visibility.Collapsed;
 
         ConsoleConnectButton.Visibility = CanOperate("Console") ? Visibility.Visible : Visibility.Collapsed;

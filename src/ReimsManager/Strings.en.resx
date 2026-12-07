@@ -70,7 +70,7 @@ Details: </value>
     <value>2  Prepare the disk</value>
   </data>
   <data name="2 / 3  Windows の準備" xml:space="preserve">
-    <value>2 / 3  Prepare Windows</value>
+    <value>2 / 3  Windows host prerequisites</value>
   </data>
   <data name="3  作成後の動作" xml:space="preserve">
     <value>3  After creation</value>
@@ -676,10 +676,10 @@ Details: </value>
     <value>macOS IP address or hostname</value>
   </data>
   <data name="macOS の IP アドレスまたはホスト名を確認してください。" xml:space="preserve">
-    <value>Check the macOS IP address or hostname.</value>
+    <value>Check the VM IP address or hostname.</value>
   </data>
   <data name="macOS の IP アドレス・ホスト名を確認してください。" xml:space="preserve">
-    <value>Check the macOS IP address or hostname.</value>
+    <value>Check the VM IP address or hostname.</value>
   </data>
   <data name="macOS の ISO / IMG を参照ボタンから選択するか、完全なパスを指定してください。" xml:space="preserve">
     <value>Choose a macOS ISO/IMG with Browse, or enter its full path.</value>
@@ -700,16 +700,16 @@ Details: </value>
     <value>Repair macOS update detection</value>
   </data>
   <data name="macOS は電源オフです" xml:space="preserve">
-    <value>macOS is powered off</value>
+    <value>The guest is powered off</value>
   </data>
   <data name="macOS は電源オフです。VM はまだ完全停止していません" xml:space="preserve">
-    <value>macOS is powered off, but the VM has not fully exited</value>
+    <value>The guest is powered off, but the VM has not fully exited</value>
   </data>
   <data name="macOS は電源オフです。設定変更には「••• → 完全終了」で QEMU も終了してください。" xml:space="preserve">
-    <value>macOS is powered off. Choose ••• → Fully exit to close QEMU before changing settings.</value>
+    <value>The guest is powered off. Choose ••• → Fully exit to close QEMU before changing settings.</value>
   </data>
   <data name="macOS は電源オフですが QEMU は残っています。「••• → 完全終了」を選択してください。" xml:space="preserve">
-    <value>macOS is powered off, but QEMU is still running. Choose ••• → Fully exit.</value>
+    <value>The guest is powered off, but QEMU is still running. Choose ••• → Fully exit.</value>
   </data>
   <data name="macOS をインストール" xml:space="preserve">
     <value>Install macOS</value>
@@ -1754,7 +1754,7 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>Not set up</value>
   </data>
   <data name="未保存の macOS 作業を失います。強制終了しますか？" xml:space="preserve">
-    <value>Unsaved macOS work will be lost. Force quit?</value>
+    <value>Unsaved work in the VM will be lost. Force quit?</value>
   </data>
   <data name="未保存のハードウェア・識別情報を元に戻します。実行済みの操作は保持します。" xml:space="preserve">
     <value>Revert unsaved hardware and identity changes. Completed operations are preserved.</value>
@@ -2256,7 +2256,7 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>macOS pairing (values shown by setup.command on REIMSTOOLS)</value>
   </data>
   <data name="macOS ホスト名" xml:space="preserve">
-    <value>macOS hostname</value>
+    <value>VM hostname</value>
   </data>
   <data name="macOS 仮想マシンを始めましょう" xml:space="preserve">
     <value>Get started with macOS VMs</value>
@@ -2496,8 +2496,8 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
   <data name="操作・診断ログ" xml:space="preserve">
     <value>Activity &amp; Diagnostic Log</value>
   </data>
-  <data name="新しい macOS VM を作成 (Ctrl+N)" xml:space="preserve">
-    <value>Create new macOS VM (Ctrl+N)</value>
+  <data name="新しい VM を作成 (Ctrl+N)" xml:space="preserve">
+    <value>Create new VM (Ctrl+N)</value>
   </data>
   <data name="新しいスナップショット名" xml:space="preserve">
     <value>New snapshot name</value>
@@ -2629,10 +2629,10 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>Hide Windows Cursor</value>
   </data>
   <data name="macOS に割り当てる仮想 CPU コア数" xml:space="preserve">
-    <value>Virtual CPU cores assigned to macOS</value>
+    <value>Virtual CPU cores assigned to the VM</value>
   </data>
   <data name="macOS の IP / ホスト名" xml:space="preserve">
-    <value>macOS IP / Hostname</value>
+    <value>VM IP address or hostname</value>
   </data>
   <data name="macOS インストーラーを選択して、仮想ディスクと OpenCore を自動準備します。" xml:space="preserve">
     <value>Choose a macOS installer to prepare the virtual disk and OpenCore.</value>
@@ -2727,11 +2727,11 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
   <data name="新しい VM を作成するか、保存済みの仮想マシンを開いてください。" xml:space="preserve">
     <value>Create a new VM or open an existing virtual machine.</value>
   </data>
-  <data name="新しい macOS VM を作成" xml:space="preserve">
-    <value>Create a new macOS VM</value>
+  <data name="新しい VM を作成" xml:space="preserve">
+    <value>Create new VM</value>
   </data>
-  <data name="新しい macOS VM を作成… (Ctrl+N)" xml:space="preserve">
-    <value>Create new macOS VM… (Ctrl+N)</value>
+  <data name="新しい VM を作成… (Ctrl+N)" xml:space="preserve">
+    <value>Create new VM… (Ctrl+N)</value>
   </data>
   <data name="既存の仮想ディスクを取り込む…" xml:space="preserve">
     <value>Import existing virtual disk…</value>
@@ -2847,14 +2847,14 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
   <data name="モデル「{0}」でシリアル・MLB・SystemUUID・ROM（MAC）を再生成し、NVRAM を初期化します。" xml:space="preserve">
     <value>Regenerate the serial number, MLB, SystemUUID, and ROM (MAC) for model "{0}", and reset NVRAM.</value>
   </data>
-  <data name="macOS 仮想マシン" xml:space="preserve">
-    <value>macOS Virtual Machines</value>
+  <data name="仮想マシンの一覧" xml:space="preserve">
+    <value>Virtual Machines</value>
   </data>
   <data name="新しい VM を作成するか、保存済みの VM を開いて始めましょう。" xml:space="preserve">
     <value>Create a new VM or open an existing one to get started.</value>
   </data>
   <data name="割り当てる仮想 CPU コア数" xml:space="preserve">
-    <value>Virtual CPU cores assigned to macOS</value>
+    <value>Virtual CPU cores assigned to the VM</value>
   </data>
   <data name="4〜128 GiB（4 MiB 単位）" xml:space="preserve">
     <value>4–128 GiB (in 4 MiB steps)</value>
@@ -2863,7 +2863,7 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>Display resolution applied to macOS at boot</value>
   </data>
   <data name="ホストのスピーカー・マイクを macOS と共有" xml:space="preserve">
-    <value>Share host speaker and microphone with macOS</value>
+    <value>Share host audio with the VM</value>
   </data>
   <data name="差分ディスクを統合して検証します（元データは保持）" xml:space="preserve">
     <value>Compact and verify differential disk images (originals kept)</value>
@@ -2918,7 +2918,7 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>System memory</value>
   </data>
   <data name="APFS 仮想ディスク" xml:space="preserve">
-    <value>APFS virtual disk</value>
+    <value>Virtual disk</value>
   </data>
   <data name="プロセッサ設定を開く" xml:space="preserve">
     <value>Open processor settings</value>
@@ -2936,7 +2936,7 @@ Windows LAN may briefly disconnect and its IP address may change. Create the bri
     <value>Shortcuts</value>
   </data>
   <data name="iPhone・外部機器を接続" xml:space="preserve">
-    <value>Connect iPhone &amp; peripherals</value>
+    <value>Connect USB devices</value>
   </data>
   <data name="NAT / Wi-Fi・LAN ブリッジ" xml:space="preserve">
     <value>NAT / Wi-Fi &amp; LAN Bridge</value>
@@ -3254,5 +3254,92 @@ UUID={3}  MAC={4}</value>
   </data>
   <data name="選択中モデル: {0}（「SMBIOS を事前生成」で作成前に値を確認・再生成できます。未生成時は作成時に自動生成します）" xml:space="preserve">
     <value>Selected model: {0} (Click Pre-generate SMBIOS to preview/regenerate, or it will auto-generate on Create)</value>
+  </data>
+  <data name="診断ログ" xml:space="preserve">
+    <value>Diagnostic logs</value>
+  </data>
+  <data name="Golden Gate (macOS 27) を作成" xml:space="preserve">
+    <value>Create Golden Gate (macOS 27)</value>
+  </data>
+  <data name="macOS 27 Golden Gate を 0 から自動構築します" xml:space="preserve">
+    <value>Build macOS 27 Golden Gate automatically</value>
+  </data>
+  <data name="ブリッジ構成のため Hao ARM64 ウォッチャーのみ導入しました（クリップボード / WebDAV 共有は NAT モードで有効）。" xml:space="preserve">
+    <value>Installed the Hao ARM64 watcher for bridged networking. Clipboard and WebDAV sharing are available in NAT mode.</value>
+  </data>
+  <data name="次へ（Golden Gate 設定）" xml:space="preserve">
+    <value>Next (Golden Gate setup)</value>
+  </data>
+  <data name="WHPX を利用できます。" xml:space="preserve">
+    <value>WHPX is available.</value>
+  </data>
+  <data name="UEFI/BIOS の CPU 仮想化を有効にしてください。" xml:space="preserve">
+    <value>Enable CPU virtualization in UEFI or BIOS.</value>
+  </data>
+  <data name="Windows Hypervisor Platform を管理者権限で有効にし、Windows を再起動してください。" xml:space="preserve">
+    <value>Enable Windows Hypervisor Platform as an administrator, then restart Windows.</value>
+  </data>
+  <data name="WHPX がまだ利用できません。Windows を再起動し、再確認してください。" xml:space="preserve">
+    <value>WHPX is unavailable. Restart Windows and check again.</value>
+  </data>
+  <data name="Vulkan ICD 登録を検出しました。GPU の実行・性能検証はしていません。" xml:space="preserve">
+    <value>Detected a registered Vulkan driver.</value>
+  </data>
+  <data name="GPU メーカーの Vulkan 対応ドライバーをインストールしてください。" xml:space="preserve">
+    <value>Install a Vulkan-capable driver from your GPU manufacturer.</value>
+  </data>
+  <data name="SSH と鍵作成ツールを検出しました。" xml:space="preserve">
+    <value>Detected SSH and its key generation tool.</value>
+  </data>
+  <data name="Windows のオプション機能で OpenSSH クライアントを追加してください。管理者権限が必要です。" xml:space="preserve">
+    <value>Add OpenSSH Client in Windows Optional Features as an administrator.</value>
+  </data>
+  <data name="Windows の前提条件を取得できません: {0}" xml:space="preserve">
+    <value>Unable to check Windows prerequisites. {0}</value>
+  </data>
+  <data name="エンジンは次画面の選択（Golden Gate 自動導入または標準 Tahoe）時に準備します。" xml:space="preserve">
+    <value>The engine will be prepared after you select Golden Gate or standard Tahoe.</value>
+  </data>
+  <data name="固定版 QEMU・DLL・OpenCore・OVMF・GPU ROM を検出しました。" xml:space="preserve">
+    <value>Verified the pinned QEMU, DLLs, OpenCore, OVMF, and GPU ROM.</value>
+  </data>
+  <data name="同梱 Python を検出しました。" xml:space="preserve">
+    <value>Detected bundled Python.</value>
+  </data>
+  <data name="Manager の完全な配布パッケージを再展開してください。同梱 Python がありません。" xml:space="preserve">
+    <value>Bundled Python is missing. Extract the full Manager distribution again.</value>
+  </data>
+  <data name="選択した構成に合わせて次段階で準備します。" xml:space="preserve">
+    <value>The guest addon will be prepared for the selected profile.</value>
+  </data>
+  <data name="Golden Gate (ReimsGraphics) 用のゲスト拡張がエンジンに同梱されています。" xml:space="preserve">
+    <value>The engine includes the Golden Gate ReimsGraphics guest addon.</value>
+  </data>
+  <data name="資格確認済みの addon {0} を取得できます。フレームペーシングには制限があります。" xml:space="preserve">
+    <value>Verified addon {0} is available. Frame pacing has limitations.</value>
+  </data>
+  <data name="UsbDk ドライバーを検出しました。選択した機器だけを転送します。" xml:space="preserve">
+    <value>Detected UsbDk. Only selected USB devices are passed through.</value>
+  </data>
+  <data name="USB 転送を使う場合は UsbDk を管理者権限で導入してください。再起動が必要になる場合があります。" xml:space="preserve">
+    <value>Install UsbDk as an administrator to use this USB passthrough backend. A restart may be required.</value>
+  </data>
+  <data name="空き RAM {0} MiB / コミット残 {1} MiB（推奨上限 {2} MiB）。計画 {3} MiB / {4} vCPU を起動できます。" xml:space="preserve">
+    <value>Available RAM {0} MiB, commit headroom {1} MiB, recommended limit {2} MiB. The VM can start with {3} MiB and {4} vCPU.</value>
+  </data>
+  <data name="空き RAM {0} MiB / コミット残 {1} MiB / ホスト {2} 論理 CPU。計画 {3} MiB / {4} vCPU は推奨 {5} MiB に合わせて調整するか、空きメモリを確保してください。" xml:space="preserve">
+    <value>Available RAM {0} MiB, commit headroom {1} MiB, host logical CPUs {2}. For the planned {3} MiB and {4} vCPU, adjust to the recommended {5} MiB or free host memory.</value>
+  </data>
+  <data name="仮想ディスクを {0} GiB に拡張します。VM 内のパーティションとファイルシステムも拡張してください。" xml:space="preserve">
+    <value>Expand the virtual disk to {0} GiB? Then extend the partition and file system inside the VM.</value>
+  </data>
+  <data name="選択中モデル: {0}（作成開始時に Golden Gate エンジン導入後、自動で安全な SMBIOS を生成・注入します）" xml:space="preserve">
+    <value>Selected model {0}. The wizard generates and applies SMBIOS after installing the Golden Gate engine.</value>
+  </data>
+  <data name="エンジンに Vulkan loader がありません。" xml:space="preserve">
+    <value>The engine is missing the Vulkan loader.</value>
+  </data>
+  <data name="エンジンの依存ファイルがありません: {0}" xml:space="preserve">
+    <value>Engine dependency is missing. {0}</value>
   </data>
 </root>

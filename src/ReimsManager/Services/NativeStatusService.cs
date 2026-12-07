@@ -401,53 +401,63 @@ internal static partial class NativeStatusService
                 ["message"] = hasVulkan ? "Vulkan ICD 登録を検出しました。GPU の実行・性能検証はしていません。" : "GPU メーカーの Vulkan 対応ドライバーをインストールしてください。"
             });
 
-            bool hasOpenSsh = File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh-keygen.exe")) &&
-                              File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe"));
-            checks.Add(new JsonObject {
-                ["id"] = "openssh", ["label"] = "OpenSSH Client", ["ready"] = hasOpenSsh, ["required"] = !venus,
-                ["message"] = hasOpenSsh ? "SSH と鍵作成ツールを検出しました。" : "Windows のオプション機能で OpenSSH クライアントを追加してください。管理者権限が必要です。"
-            });
+            if (!venus) {
+                bool hasOpenSsh = File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh-keygen.exe")) &&
+                                  File.Exists(Path.Combine(Environment.SystemDirectory, "OpenSSH", "ssh.exe"));
+                checks.Add(new JsonObject {
+                    ["id"] = "openssh", ["label"] = "OpenSSH Client", ["ready"] = hasOpenSsh,
+                    ["message"] = hasOpenSsh ? "SSH と鍵作成ツールを検出しました。" : "Windows のオプション機能で OpenSSH クライアントを追加してください。管理者権限が必要です。"
+                });
+            }
         } catch (Exception ex) {
             return new JsonObject {
                 ["ready"] = false, ["restart_required"] = false,
-                ["checks"] = new JsonArray(new JsonObject { ["id"] = "host", ["label"] = "Windows", ["ready"] = false, ["message"] = $"Windows の前提条件を取得できません: {ex.Message}" }),
+                ["checks"] = new JsonArray(new JsonObject { ["id"] = "host", ["label"] = "Windows", ["ready"] = false, ["message"] = UiText.Format($"Windows の前提条件を取得できません: {ex.Message}") }),
                 ["plan"] = new JsonObject { ["cpus"] = cpus, ["memory_mib"] = memoryMiB, ["available_memory_mib"] = null, ["start_ready"] = false }
             }.ToJsonString();
         }
 
         bool hasEngineRoot = !string.IsNullOrWhiteSpace(engineRoot) && Directory.Exists(engineRoot);
+        string engineLabel = venus ? "WINQ Venus engine / firmware" : "Reims engine / firmware";
         if (allowDeferredEngine && !hasEngineRoot) {
             checks.Add(new JsonObject {
-                ["id"] = "engine", ["label"] = "Reims engine / firmware", ["required"] = false, ["ready"] = true,
-                ["message"] = "エンジンは次画面の選択（Golden Gate 自動導入または標準 Tahoe）時に準備します。"
+                ["id"] = "engine", ["label"] = engineLabel, ["required"] = false, ["ready"] = true,
+                ["message"] = venus ? "Select the combined WINQ engine after choosing the VM settings."
+                    : "エンジンは次画面の選択（Golden Gate 自動導入または標準 Tahoe）時に準備します。"
             });
         } else {
             try {
-                VerifyEnginePackage(engineRoot);
-                if (venus)
-                    await NativeVenusProfile.RequireVenusAsync(engineRoot, NativeToolRunner.ResolveEngineTool(engineRoot, "qemu"), cancellation).ConfigureAwait(false);
+                if (venus) {
+                    string qemu = NativeToolRunner.ResolveEngineTool(engineRoot, "qemu");
+                    await NativeVenusProfile.RequireVenusAsync(engineRoot, qemu, cancellation).ConfigureAwait(false);
+                    VerifyEnginePackage(engineRoot, venus: true);
+                } else {
+                    VerifyEnginePackage(engineRoot);
+                }
                 checks.Add(new JsonObject {
-                    ["id"] = "engine", ["label"] = "Reims engine / firmware", ["ready"] = true,
-                    ["message"] = "固定版 QEMU・DLL・OpenCore・OVMF・GPU ROM を検出しました。"
+                    ["id"] = "engine", ["label"] = engineLabel, ["ready"] = true,
+                    ["message"] = venus ? "Detected WINQ QEMU with Venus, the Vulkan loader, UEFI firmware, and the VirtIO VGA ROM."
+                        : "固定版 QEMU・DLL・OpenCore・OVMF・GPU ROM を検出しました。"
                 });
-            } catch (Exception ex) {
-                checks.Add(new JsonObject { ["id"] = "engine", ["label"] = "Reims engine / firmware", ["ready"] = false, ["message"] = ex.Message });
+            } catch (Exception ex) when (ex is not OperationCanceledException) {
+                checks.Add(new JsonObject { ["id"] = "engine", ["label"] = engineLabel, ["ready"] = false, ["message"] = ex.Message });
             }
         }
 
-        bool hasPython = File.Exists(Path.Combine(toolsRoot, "python", "python.exe"));
-        checks.Add(new JsonObject {
-            ["id"] = "runtimes", ["label"] = "Manager runtimes", ["ready"] = hasPython, ["required"] = !venus,
-            ["message"] = hasPython ? "同梱 Python を検出しました。" : "Manager の完全な配布パッケージを再展開してください。同梱 Python がありません。"
-        });
+        if (!venus) {
+            bool hasPython = File.Exists(Path.Combine(toolsRoot, "python", "python.exe"));
+            checks.Add(new JsonObject {
+                ["id"] = "runtimes", ["label"] = "Manager runtimes", ["ready"] = hasPython,
+                ["message"] = hasPython ? "同梱 Python を検出しました。" : "Manager の完全な配布パッケージを再展開してください。同梱 Python がありません。"
+            });
+        }
 
-        bool isGgEngine = IsGoldenGateEngine(engineRoot);
         if (!venus && allowDeferredEngine && !hasEngineRoot) {
             checks.Add(new JsonObject {
                 ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["required"] = false, ["ready"] = true,
                 ["message"] = "選択した構成に合わせて次段階で準備します。"
             });
-        } else if (!venus && isGgEngine) {
+        } else if (!venus && IsGoldenGateEngine(engineRoot)) {
             checks.Add(new JsonObject {
                 ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["ready"] = true,
                 ["message"] = "Golden Gate (ReimsGraphics) 用のゲスト拡張がエンジンに同梱されています。"
@@ -457,7 +467,7 @@ internal static partial class NativeStatusService
                 string pinId = await CheckGuestBridgeReleaseAsync(cancellation).ConfigureAwait(false);
                 checks.Add(new JsonObject {
                     ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["ready"] = true,
-                    ["message"] = $"資格確認済みの addon {pinId} を取得できます。フレームペーシングには制限があります。"
+                    ["message"] = UiText.Format($"資格確認済みの addon {pinId} を取得できます。フレームペーシングには制限があります。")
                 });
             } catch (Exception ex) {
                 checks.Add(new JsonObject { ["id"] = "guest_addon", ["label"] = "Metal / WebGL guest addon", ["ready"] = false, ["message"] = ex.Message });
@@ -477,8 +487,8 @@ internal static partial class NativeStatusService
         checks.Add(new JsonObject {
             ["id"] = "capacity", ["label"] = "VM memory / CPU plan", ["required"] = false, ["ready"] = planFits,
             ["message"] = planFits
-                ? $"空き RAM {availableMemMiB} MiB / コミット残 {hostMem.AvailCommitMiB} MiB（推奨上限 {hostMem.RecommendedMiB} MiB）。計画 {memoryMiB} MiB / {cpus} vCPU を起動できます。"
-                : $"空き RAM {availableMemMiB} MiB / コミット残 {hostMem.AvailCommitMiB} MiB / ホスト {logicalCpus} 論理 CPU。計画 {memoryMiB} MiB / {cpus} vCPU は推奨 {hostMem.RecommendedMiB} MiB に合わせて調整するか、空きメモリを確保してください。"
+                ? UiText.Format($"空き RAM {availableMemMiB} MiB / コミット残 {hostMem.AvailCommitMiB} MiB（推奨上限 {hostMem.RecommendedMiB} MiB）。計画 {memoryMiB} MiB / {cpus} vCPU を起動できます。")
+                : UiText.Format($"空き RAM {availableMemMiB} MiB / コミット残 {hostMem.AvailCommitMiB} MiB / ホスト {logicalCpus} 論理 CPU。計画 {memoryMiB} MiB / {cpus} vCPU は推奨 {hostMem.RecommendedMiB} MiB に合わせて調整するか、空きメモリを確保してください。")
         });
 
         bool ready = checks.All(node => {
@@ -631,7 +641,7 @@ internal static partial class NativeStatusService
         return full;
     }
 
-    internal static void VerifyEnginePackage(string engineRoot)
+    internal static void VerifyEnginePackage(string engineRoot, bool venus = false)
     {
         string manifestPath = Path.Combine(engineRoot, "reims-engine.json");
         if (!File.Exists(manifestPath))
@@ -656,28 +666,42 @@ internal static partial class NativeStatusService
         if (pin["sources"]?["virglrenderer"] is not null && !files.ContainsKey("bin/libvirglrenderer-1.dll"))
             throw new InvalidDataException("The WINQ engine is missing libvirglrenderer-1.dll.");
         if (!files.ContainsKey("bin/vulkan-1.dll"))
-            throw new InvalidDataException("エンジンに Vulkan loader がありません。");
+            throw new InvalidDataException(UiText.T("エンジンに Vulkan loader がありません。"));
 
-        foreach (string key in new[] { "qemu", "qemu_img", "qemu_io", "seven_zip", "firmware_code", "firmware_vars", "rom", "opencore_archive" }) {
+        string[] macOsComponents = ["seven_zip", "rom", "opencore_archive"];
+        string[] required = ["qemu", "qemu_img", "qemu_io", "firmware_code", "firmware_vars"];
+        if (!venus) required = [..required, ..macOsComponents];
+        foreach (string key in required) {
             string rel = paths[key]?.GetValue<string>() ?? throw new InvalidDataException($"Engine component is missing: {key}");
             string full = JoinPackagePath(engineRoot, rel);
             if (!files.ContainsKey(rel) || !File.Exists(full))
                 throw new FileNotFoundException($"Engine component is missing: {key}");
         }
-        _ = JoinPackagePath(engineRoot, paths["firmware"]?.GetValue<string>() ?? "");
+        string firmware = JoinPackagePath(engineRoot, paths["firmware"]?.GetValue<string>() ?? "");
+        if (venus) {
+            foreach (string name in new[] { "edk2-x86_64-code.fd", "edk2-i386-vars.fd", "vgabios-virtio.bin" }) {
+                string file = Path.Combine(firmware, name);
+                if (!File.Exists(file)) throw new FileNotFoundException($"WINQ firmware file is missing: {name}", file);
+            }
+        } else {
+            string? opencoreRel = paths["opencore_archive"]?.GetValue<string>();
+            string? expectedOcSha = pin["opencore"]?["sha256"]?.GetValue<string>();
+            if (opencoreRel is null || files[opencoreRel]?.GetValue<string>() != expectedOcSha)
+                throw new InvalidDataException("OpenCore archive does not match the official pinned release.");
+        }
 
-        string? opencoreRel = paths["opencore_archive"]?.GetValue<string>();
-        string? expectedOcSha = pin["opencore"]?["sha256"]?.GetValue<string>();
-        if (opencoreRel is null || files[opencoreRel]?.GetValue<string>() != expectedOcSha)
-            throw new InvalidDataException("OpenCore archive does not match the official pinned release.");
-
+        var optionalFiles = venus
+            ? macOsComponents.Append("graphics_rom").Select(key => paths[key]?.GetValue<string>()).ToHashSet()
+            : [];
         foreach (var kv in files) {
+            if (optionalFiles.Contains(kv.Key) && !required.Any(key => paths[key]?.GetValue<string>() == kv.Key))
+                continue;
             string full = JoinPackagePath(engineRoot, kv.Key);
             string expectedHash = kv.Value?.GetValue<string>() ?? "";
             if (!LowerSha256Regex().IsMatch(expectedHash))
                 throw new InvalidDataException($"Invalid SHA256: {kv.Key}");
             if (!File.Exists(full))
-                throw new FileNotFoundException($"エンジンの依存ファイルがありません: {kv.Key}");
+                throw new FileNotFoundException(UiText.Format($"エンジンの依存ファイルがありません: {kv.Key}"));
             using var stream = File.OpenRead(full);
             string actualHash = Convert.ToHexStringLower(SHA256.HashData(stream));
             if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))

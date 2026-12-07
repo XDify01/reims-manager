@@ -20,10 +20,11 @@
         <Border Style="{StaticResource SettingRowCard}">
           <StackPanel>
             <TextBlock Text="{local:Loc 'エンジンの種類'}" Style="{StaticResource SettingTitle}" Margin="0,0,0,8"/>
-            <StackPanel Orientation="Horizontal">
+            <WrapPanel>
               <RadioButton x:Name="StandardEngine" Content="{local:Loc '標準 Tahoe (apple-gfx-pci)'}" IsChecked="True" Margin="0,0,20,0"/>
-              <RadioButton x:Name="GoldenGateEngine" Content="{local:Loc 'Golden Gate macOS 27 (reims-graphics-pci)'}"/>
-            </StackPanel>
+              <RadioButton x:Name="GoldenGateEngine" Content="{local:Loc 'Golden Gate macOS 27 (reims-graphics-pci)'}" Margin="0,0,20,0"/>
+              <RadioButton x:Name="WinQEngine" Content="WINQ (Venus / Reims)"/>
+            </WrapPanel>
           </StackPanel>
         </Border>
 
