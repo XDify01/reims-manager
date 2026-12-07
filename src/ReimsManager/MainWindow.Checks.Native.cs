@@ -215,6 +215,11 @@ public partial class MainWindow
         double width = Width;
         try {
             if (!FixtureSetForeground(sentry)) throw new Exception("Occlusion fixture activation was denied");
+            // Foreground ownership and hit-test order are separate. Establish the
+            // baseline using HWND_TOP in the normal, non-topmost z-order band.
+            const uint keepBoundsAndActivation = 0x0001 | 0x0002 | 0x0010; // NOSIZE, NOMOVE, NOACTIVATE
+            if (!FixtureSetWindowPos(sentry, 0, 0, 0, 0, 0, keepBoundsAndActivation))
+                throw new Exception("Could not raise the occlusion fixture above the console");
             RequireUncovered("before synchronization");
             Width += 8; await ArrangeCheck();
             var state = latest.GetProperty("runtime");
@@ -229,7 +234,9 @@ public partial class MainWindow
             var point = new FixturePoint { X = rect.Left + 20, Y = rect.Top + 20 };
             nint hit = FixtureWindowFromPoint(point);
             if (foreground != sentry || hit != sentry)
-                throw new Exception("Passive viewport synchronization covered or activated above another foreground window: " +
+                throw new Exception((stage == "before synchronization"
+                    ? "Occlusion fixture could not establish its foreground and hit-test baseline: "
+                    : "Passive viewport synchronization covered or activated above another foreground window: ") +
                     JsonSerializer.Serialize(new { stage, point = new[] { point.X, point.Y },
                         foreground = FixtureWindowDetails(foreground), hit = FixtureWindowDetails(hit),
                         sentry = FixtureWindowDetails(sentry), guest = FixtureWindowDetails(window),
