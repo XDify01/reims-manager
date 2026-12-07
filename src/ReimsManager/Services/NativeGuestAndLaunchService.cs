@@ -383,7 +383,7 @@ internal static partial class NativeGuestAndLaunchService
             qemuExe, qemuArgs, engineRoot,
             Path.Combine(runDir, "stdout.log"),
             Path.Combine(runDir, "stderr.log"),
-            usbBackend, headless);
+            usbBackend, headless, showNativeWindow: linux && !headless);
 
         string cpuPolicyNote = "";
         try {
@@ -518,7 +518,7 @@ internal static partial class NativeGuestAndLaunchService
     }
 
     private static (int Pid, long StartTicks) StartDetachedQemuProcess(
-        string exe, List<string> args, string workingDir, string stdoutPath, string stderrPath, string usbBackend, bool headless)
+        string exe, List<string> args, string workingDir, string stdoutPath, string stderrPath, string usbBackend, bool headless, bool showNativeWindow = false)
     {
         var sa = new SecurityAttributes { nLength = Marshal.SizeOf<SecurityAttributes>(), bInheritHandle = 1 };
         nint saPtr = Marshal.AllocHGlobal(Marshal.SizeOf<SecurityAttributes>());
@@ -550,7 +550,10 @@ internal static partial class NativeGuestAndLaunchService
         try {
             var si = new StartupInfoW {
                 cb = Marshal.SizeOf<StartupInfoW>(),
-                dwFlags = 0x00000001 /* STARTF_USESHOWWINDOW */ | 0x00000100 /* STARTF_USESTDHANDLES */,
+                // SW_HIDE overrides the first ShowWindow call, including SDL's
+                // visible console. CREATE_NO_WINDOW still suppresses a terminal.
+                dwFlags = 0x00000100 /* STARTF_USESTDHANDLES */ |
+                    (showNativeWindow ? 0 : 0x00000001 /* STARTF_USESHOWWINDOW */),
                 wShowWindow = 0 /* SW_HIDE */,
                 hStdOutput = outFs.SafeFileHandle.DangerousGetHandle(),
                 hStdError = errFs.SafeFileHandle.DangerousGetHandle(),
