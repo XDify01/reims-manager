@@ -55,18 +55,27 @@ internal static partial class NativeVmControlService
     internal static async Task<string> PowerOffAsync(string vmDirectory, CancellationToken cancellation = default)
     {
         NativeGuestAndLaunchService.CancelColdRebootMonitor(vmDirectory);
-        await InvokeGuestControlAsync(vmDirectory, "-h", null, null, cancellation).ConfigureAwait(false);
-        return await StopVmAsync(vmDirectory, exitQemu: false, force: false, cancellation).ConfigureAwait(false);
+        bool linux = NativeLinuxProfile.IsLinux(vmDirectory);
+        if (!linux)
+            await InvokeGuestControlAsync(vmDirectory, "-h", null, null, cancellation).ConfigureAwait(false);
+        return await StopVmAsync(vmDirectory, exitQemu: linux, force: false, cancellation).ConfigureAwait(false);
     }
 
-    internal static Task<string> RestartAsync(string vmDirectory, CancellationToken cancellation = default) =>
-        InvokeGuestControlAsync(vmDirectory, "-r", null, null, cancellation);
+    internal static async Task<string> RestartAsync(string vmDirectory, CancellationToken cancellation = default)
+    {
+        if (!NativeLinuxProfile.IsLinux(vmDirectory))
+            return await InvokeGuestControlAsync(vmDirectory, "-r", null, null, cancellation).ConfigureAwait(false);
+        var (_, alive, port) = ReadLiveRuntime(vmDirectory);
+        if (!alive) throw new InvalidOperationException("The recorded VM is no longer running.");
+        using var _ = await QmpClient.ExecuteAsync(port, "system_reset", null, cancellation).ConfigureAwait(false);
+        return "Requested a Linux VM reset.";
+    }
 
     internal static async Task<string> ExitAsync(string vmDirectory, CancellationToken cancellation = default)
     {
         NativeGuestAndLaunchService.CancelColdRebootMonitor(vmDirectory);
         var (_, alive, port) = ReadLiveRuntime(vmDirectory);
-        if (alive) {
+        if (alive && !NativeLinuxProfile.IsLinux(vmDirectory)) {
             string state = await QmpClient.QueryStatusAsync(port, cancellation).ConfigureAwait(false);
             if (state != "shutdown")
                 await InvokeGuestControlAsync(vmDirectory, "-h", null, null, cancellation).ConfigureAwait(false);
@@ -337,6 +346,9 @@ internal static partial class NativeVmControlService
             } while (DateTime.UtcNow < deadline);
 
             throw new TimeoutException("Guest has not shut down. Use stop.ps1 -Force only to discard unsaved work and exit QEMU.");
+        } catch (Exception ex) when (ex is not OperationCanceledException && !IsRuntimeAlive(runtime)) {
+            StopWifiForwarderIfPresent(vmDirectory);
+            return "QEMU stopped.";
         } catch {
             if (!force) throw;
         }

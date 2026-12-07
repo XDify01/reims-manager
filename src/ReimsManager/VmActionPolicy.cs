@@ -33,6 +33,14 @@ internal static class VmActionPolicy
         };
     }
 
+    internal static bool IsMacOsOnly(string action) => action is
+        "GetIdentity" or "SetIdentity" or "GenerateIdentity" or "ApplyBootProfile" or "EnableGoldenGateProfile" or
+        "DisableGoldenGateProfile" or "EnableGuestBridge" or "DisableGuestBridge" or "PrepareUpdates" or
+        "Pair" or "Clipboard" or "ApplyResolution" or "SetResolution" or "EnableCursorAid" or "DisableCursorAid" or
+        "MoveCursorToMainDisplay" or "MoveCursorToExtendedDisplay" or "HideHostCursor" or "ShowHostCursor" or
+        "LightenExtendedDisplay" or "RestoreExtendedDisplay" or "DeployGuestTools" or "GetHaoStatus" or
+        "PrepareArm64App" or "RunArm64App" or "SetSharing";
+
     internal static string[] StartArguments(bool withInstaller) => withInstaller ? ["-WithInstaller"] : [];
 
     internal static string StateLabel(string state) => state switch {

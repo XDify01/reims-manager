@@ -318,7 +318,9 @@ internal static partial class NativeOpenCoreService
                     selectedNet = ResolveSavedNetworkObject(vmDirectory, savedConfig, network, adapter, guestHost, physicalAdapter);
 
                 string savedIso = savedConfig["iso"]?.GetValue<string>() ?? "";
-                if (!string.IsNullOrWhiteSpace(iso) &&
+                if (NativeLinuxProfile.IsLinux(savedConfig) && !string.IsNullOrWhiteSpace(iso)) {
+                    iso = NativeLinuxProfile.ValidateInstaller(iso);
+                } else if (!string.IsNullOrWhiteSpace(iso) &&
                     (!string.Equals(savedIso, iso, StringComparison.OrdinalIgnoreCase) ||
                      !File.Exists(Path.Combine(vmDirectory, "state", "media.json")))) {
                     PrepareVmMediaAndDisksAsync(
@@ -1220,28 +1222,8 @@ internal static partial class NativeOpenCoreService
         string fwCode = AtomicFileStore.AssertArtifactPath(oc["firmware_code"]!.GetValue<string>(), engineRoot, vmDirectory);
         string fwTemplate = AtomicFileStore.AssertArtifactPath(oc["firmware_vars_template"]!.GetValue<string>(), engineRoot, vmDirectory);
 
-        string disksDir = Path.Combine(vmDirectory, "disks");
-        Directory.CreateDirectory(disksDir);
-        string baseDisk = Path.Combine(disksDir, "base.qcow2");
-        string activeDisk = Path.Combine(disksDir, "current.qcow2");
-        if (!File.Exists(baseDisk))
-            await NativeToolRunner.RunCheckedAsync(qemuImg, ["create", "-f", "qcow2", baseDisk, $"{diskGiB}G"], cancellation: cancellation).ConfigureAwait(false);
-        using (var baseInfo = JsonDocument.Parse(await NativeToolRunner.RunCheckedAsync(qemuImg, ["info", "--output=json", baseDisk], cancellation: cancellation).ConfigureAwait(false))) {
-            var root = baseInfo.RootElement;
-            if (root.GetProperty("format").GetString() != "qcow2" ||
-                root.GetProperty("virtual-size").GetInt64() != (long)diskGiB * 1024L * 1024L * 1024L ||
-                root.TryGetProperty("backing-filename", out _))
-                throw new InvalidDataException($"Existing base disk is not an independent {diskGiB} GiB qcow2 image.");
-        }
-        if (!File.Exists(activeDisk))
-            await NativeToolRunner.RunCheckedAsync(qemuImg, ["create", "-f", "qcow2", "-F", "qcow2", "-b", baseDisk, activeDisk], cancellation: cancellation).ConfigureAwait(false);
-        using (var activeInfo = JsonDocument.Parse(await NativeToolRunner.RunCheckedAsync(qemuImg, ["info", "--output=json", activeDisk], cancellation: cancellation).ConfigureAwait(false))) {
-            var root = activeInfo.RootElement;
-            if (root.GetProperty("format").GetString() != "qcow2" ||
-                !root.TryGetProperty("full-backing-filename", out var bf) ||
-                !string.Equals(Path.GetFullPath(bf.GetString() ?? ""), baseDisk, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("Existing current disk is not an overlay of this base disk.");
-        }
+        var (baseDisk, activeDisk) = await NativeStorageService.PrepareBlankDisksAsync(
+            engineRoot, vmDirectory, qemuImg, diskGiB, cancellation).ConfigureAwait(false);
 
         string vars = Path.Combine(vmDirectory, "firmware", "OVMF_VARS.fd");
         Directory.CreateDirectory(Path.GetDirectoryName(vars)!);
@@ -1341,7 +1323,7 @@ internal static partial class NativeOpenCoreService
     private static Task BuildAndVerifyOpenCoreImageAsync(string efiRoot, string destinationImage, CancellationToken cancellation) =>
         Task.Run(() => NativeOpenCoreImage.BuildAndVerifyGptFat32(efiRoot, destinationImage, "OPENCORE", cancellation), cancellation);
 
-    private static (int Qmp, int Ssh) AllocateNewVmPorts(string engineRoot, string vmDirectory)
+    internal static (int Qmp, int Ssh) AllocateNewVmPorts(string engineRoot, string vmDirectory)
     {
         var reserved = new HashSet<int>();
         var cfgFiles = new List<string> { Path.Combine(engineRoot, "vm", "state", "config.json") };
@@ -1393,7 +1375,7 @@ internal static partial class NativeOpenCoreService
         return (found[0], found[1]);
     }
 
-    private static (string Code, string Vars, string Source) ResolveFirmwarePair(string engineRoot, string vmDirectory, JsonObject? recorded, string firmwareDirectory)
+    internal static (string Code, string Vars, string Source) ResolveFirmwarePair(string engineRoot, string vmDirectory, JsonObject? recorded, string firmwareDirectory)
     {
         if (recorded is not null) {
             string code = AtomicFileStore.AssertArtifactPath(recorded["firmware_code"]?.GetValue<string>() ?? "", engineRoot, vmDirectory);
@@ -1414,7 +1396,7 @@ internal static partial class NativeOpenCoreService
         return (codeFile, varsFile, firmwareDirectory);
     }
 
-    private static string ResolveDefaultFirmwareDir(string engineRoot, JsonObject? recorded)
+    internal static string ResolveDefaultFirmwareDir(string engineRoot, JsonObject? recorded)
     {
         if (recorded is not null) return Path.GetDirectoryName(recorded["firmware_code"]!.GetValue<string>())!;
         if (NativeToolRunner.IsPortableEngine(engineRoot)) return ResolveEngineFirmwareOrRomPath(engineRoot, "firmware", "");

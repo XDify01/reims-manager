@@ -267,3 +267,21 @@ standard OpenCore profile and confirm Reims graphics, shutdown, and reboot on
 Windows. The package probes check for WHPX, the Apple graphics device, and the
 Venus property of the virtio graphics device. A successful probe establishes
 device availability. Actual graphics operation requires a guest run.
+
+### Reuse an existing WINQ build
+
+Use `-ExistingQemuDirectory` with `-WinQ` to supply the folder containing
+`qemu-system-x86_64.exe`, `qemu-img.exe`, `qemu-io.exe`, `reims_vgpu_c.dll`,
+`libvirglrenderer-1.dll`, and their DLL dependencies. For example:
+
+```powershell
+pwsh -File tools/build-engine.ps1 -WinQ -MsysRoot C:\msys64 `
+    -ExistingQemuDirectory T:\qemustaging\msys64\ucrt64
+```
+
+Supply the actual MSYS2 installation as `-MsysRoot`. The script still uses its
+tools to prepare the pinned Reims ROM and supporting assets, and produces the
+same ZIP and checksum for Engine Setup. It reads the supplied build folder
+without modifying it or compiling QEMU or virglrenderer. Use binaries built
+from the matching source pins. The package records that the binaries came
+from a local build, since DLL and device probes cannot identify source commits.

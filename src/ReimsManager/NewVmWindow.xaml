@@ -1,6 +1,6 @@
 <Window x:Class="ReimsManager.NewVmWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ReimsManager"
-    Title="{local:Loc 'macOS をセットアップ'}" Icon="pack://application:,,,/Assets/ReimsManager.ico" Width="760" Height="760" MinWidth="650" MinHeight="650"
+    Title="New VM" Icon="pack://application:,,,/Assets/ReimsManager.ico" Width="760" Height="760" MinWidth="650" MinHeight="650"
     WindowStartupLocation="CenterOwner" FontFamily="Segoe UI Variable, Yu Gothic UI" FontSize="13.5">
   <Grid Background="{DynamicResource ApplicationBackgroundBrush}">
     <Grid Margin="24">
@@ -14,6 +14,13 @@
       <StackPanel Margin="0,0,0,18">
         <TextBlock x:Name="StepTitle" Text="{local:Loc '2 / 3  Windows の準備'}" Style="{StaticResource PageHeading}"/>
         <TextBlock x:Name="StepHint" Text="{local:Loc '必須の項目を確認します。USB・ブリッジ接続の準備は後からでも行えます。'}" Style="{StaticResource MutedText}" Margin="0,6,0,0"/>
+        <StackPanel x:Name="GuestOsPicker" Orientation="Horizontal" Margin="0,10,0,0">
+          <TextBlock Text="Guest OS" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <ComboBox x:Name="GuestOs" AutomationProperties.Name="Guest OS" SelectedIndex="0" MinWidth="140">
+            <ComboBoxItem Content="macOS"/>
+            <ComboBoxItem Content="Linux"/>
+          </ComboBox>
+        </StackPanel>
       </StackPanel>
 
       <Grid Grid.Row="1">
@@ -55,7 +62,7 @@
           <StackPanel>
             <Border Style="{StaticResource SettingRowCard}">
               <StackPanel>
-                <TextBlock Text="{local:Loc 'macOS インストーラー / 取得方法 (ISO / IMG / IPSW)'}" Style="{StaticResource SettingTitle}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="InstallerHeading" Text="{local:Loc 'macOS インストーラー / 取得方法 (ISO / IMG / IPSW)'}" Style="{StaticResource SettingTitle}" Margin="0,0,0,8"/>
                 <StackPanel x:Name="GoldenGateSourcePanel" Visibility="Collapsed" Margin="0,0,0,8">
                   <RadioButton x:Name="GoldenGateAutoRadio" Content="{local:Loc 'Apple macOS 27 (26B131) を自動取得・Zero-Donor 構築（既存 Mac / IPSW 不要）'}" Checked="SourceModeChanged" Margin="0,0,0,4"/>
                   <TextBlock x:Name="AutoIpswCacheHint" Style="{StaticResource SettingDesc}" Margin="22,0,0,8"/>

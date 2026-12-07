@@ -93,9 +93,21 @@ class PackagingTests(unittest.TestCase):
                 if winq:
                     args.virgl_source, args.virgl_prefix = root/'virgl-source', root/'virgl-install'
                     lock['sources']['virglrenderer'] = {'commit': 'c'*40}
+                    write(qemu_source/'pc-bios/vgabios-virtio.bin', b'authored VirtIO VGA ROM fixture')
                     write(args.virgl_source/'COPYING', b'virgl license')
                     write(args.virgl_prefix/'bin/libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
                     write(args.virgl_prefix/'bin/virgl-dependency.dll', pe())
+                if split and winq:
+                    args.existing_winq = root/'existing-winq'
+                    for name in ('qemu-system-x86_64.exe', 'qemu-img.exe', 'qemu-io.exe'):
+                        write(args.existing_winq/name, pe('staged-dependency.dll'))
+                    write(args.existing_winq/'staged-dependency.dll', pe())
+                    write(args.existing_winq/'libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
+                    write(args.existing_winq/'virgl-dependency.dll', pe())
+                    release_library = pe('staged-dependency.dll')
+                    write(args.existing_winq/'reims_vgpu_c.dll', release_library)
+                    write(build/'qemu-system-x86_64.exe', pe('unavailable-build-dependency.dll'))
+                    args.virgl_prefix = None
                 driver_pin = None
                 if usb:
                     args.libusb_source, args.libusb_build, args.iphone_driver_package = root/'libusb', root/'usb-install', root/'driver'
@@ -103,16 +115,27 @@ class PackagingTests(unittest.TestCase):
                     driver_pin = self.usb_fixture(args, lock)
                     write(msys/'ucrt64/bin/libusb-1.0.dll', pe('wrong-stock.dll'))
                     write(build/'libusb-1.0.dll', pe('wrong-cached.dll'))
+                    if split and winq:
+                        write(args.existing_winq/'libusb-1.0.dll', pe('wrong-staged.dll'))
                     write(msys/'ucrt64/bin/usb-dependency.dll', pe())
                     write(msys/'ucrt64/bin/api-dependency.dll', pe())
                 with patch.object(package, 'validate_sources') as validate, patch.object(package, 'validate_source'), patch.object(package, 'iphone_driver_lock', return_value=driver_pin), patch.dict(package.os.environ, SystemRoot=str(windows)):
                     package.package_engine(args, lock)
                     validate.assert_called_once_with(source, qemu_source, lock)
                 self.assertEqual((args.output/'bin/reims_vgpu_c.dll').read_bytes(), release_library)
-                self.assertTrue((args.output/'bin/runtime-dependency.dll').is_file())
+                if split and winq:
+                    self.assertTrue((args.output/'bin/staged-dependency.dll').is_file())
+                    manifest = json.loads((args.output/'reims-engine.json').read_text())
+                    self.assertEqual(manifest['binary_origin'], 'local-winq-build')
+                else:
+                    self.assertTrue((args.output/'bin/runtime-dependency.dll').is_file())
                 self.assertTrue((args.output/'bin/vulkan-1.dll').is_file())
                 if winq:
                     self.assertTrue((args.output/'bin/libvirglrenderer-1.dll').is_file())
+                    rom_path = 'share/qemu/vgabios-virtio.bin'
+                    self.assertEqual((args.output/rom_path).read_bytes(), b'authored VirtIO VGA ROM fixture')
+                    manifest = json.loads((args.output/'reims-engine.json').read_text())
+                    self.assertEqual(manifest['files'][rom_path], hashlib.sha256((args.output/rom_path).read_bytes()).hexdigest())
                     self.assertTrue((args.output/'bin/virgl-dependency.dll').is_file())
                     self.assertEqual((args.output/'licenses/virglrenderer-COPYING').read_bytes(), b'virgl license')
                 if usb:

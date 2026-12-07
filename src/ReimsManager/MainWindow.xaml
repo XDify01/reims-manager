@@ -1108,6 +1108,7 @@
                                   <CheckBox x:Name="HardwareIso" Content="{local:Loc 'インストーラー ISO を構成に保持する'}" Margin="0,0,0,10"/>
                                   <DockPanel>
                                     <Button x:Name="HardwareIsoBrowseButton" DockPanel.Dock="Right" Content="{local:Loc 'ISO を選択…'}" Click="BrowseHardwareIso" Margin="8,0,0,0"/>
+                                    <Button x:Name="HardwareIsoEjectButton" DockPanel.Dock="Right" Content="Eject ISO" Click="EjectHardwareIso" Margin="8,0,0,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="HardwareIsoPath" AutomationProperties.Name="{local:Loc 'ハードウェア ISO パス'}"/>
                                   </DockPanel>
                                 </StackPanel>

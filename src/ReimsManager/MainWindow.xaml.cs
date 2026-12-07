@@ -84,6 +84,8 @@ public partial class MainWindow : Window
             return false;
         }
         if (action == "SnapshotRestore" && !DiscardPendingChanges()) return false;
+        if (action == "Restart" && IsLinuxVm &&
+            !Confirm("Reset this Linux VM now? Unsaved guest work will be lost.")) return false;
         // Menus, keyboard shortcuts and buttons use exactly the same installer preference.
         if (action == "Start") { args = VmActionPolicy.StartArguments(ConnectIso.IsChecked == true); PrepareStartConsole(); }
         InvalidateReadRequests();
@@ -114,6 +116,7 @@ public partial class MainWindow : Window
             AppendLog(result + "\n");
             success = true;
             if (action == "SetHardware") hardwareDirty = false;
+            if (action == "Start" && IsLinuxVm) loadedHardware = false;
             if (action is "SetIdentity" or "GenerateIdentity") identityDirty = false;
             if (action is "SetHardware" or "Setup" or "ImportDisk" or "SnapshotRestore" or "ExpandDisk" or "RemoveBridge" or "EnableGoldenGateProfile" or "DisableGoldenGateProfile") loadedHardware = false;
             if (action == "SnapshotRestore") hardwareDirty = identityDirty = false;
@@ -463,9 +466,17 @@ public partial class MainWindow : Window
 
     private void DismissError(object sender, RoutedEventArgs e) { Feedback.Visibility = Visibility.Collapsed; }
 
-    private string? ChooseIso() { var dialog = new OpenFileDialog { Filter = UiText.T("macOS インストーラー|*.iso;*.img|すべてのファイル|*.*") }; return dialog.ShowDialog(this) == true ? dialog.FileName : null; }
+    private string? ChooseIso() { var dialog = new OpenFileDialog { Filter = IsLinuxVm ? "Linux installer ISO|*.iso" : UiText.T("macOS インストーラー|*.iso;*.img|すべてのファイル|*.*") }; return dialog.ShowDialog(this) == true ? dialog.FileName : null; }
     private void BrowseIso(object sender, RoutedEventArgs e) { if (!IsUiBusy && CanOperate("Setup") && ChooseIso() is string path) Iso.Text = path; }
     private void BrowseHardwareIso(object sender, RoutedEventArgs e) { if (!IsUiBusy && loadedHardware && CanOperate("SetHardware") && ChooseIso() is string path) HardwareIsoPath.Text = path; }
+
+    private void EjectHardwareIso(object sender, RoutedEventArgs e)
+    {
+        if (!IsUiBusy && loadedHardware && CanOperate("SetHardware")) {
+            HardwareIso.IsChecked = false;
+            HardwareIsoPath.Clear();
+        }
+    }
 
     private async void Setup(object sender, RoutedEventArgs e)
     {

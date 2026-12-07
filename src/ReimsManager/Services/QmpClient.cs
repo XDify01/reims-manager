@@ -65,7 +65,7 @@ internal static partial class QmpClient
                                  data.TryGetProperty("guest", out var g) && g.ValueKind == JsonValueKind.True;
                     string? reason = root.TryGetProperty("data", out var d2) &&
                                      d2.TryGetProperty("reason", out var r) ? r.GetString() : null;
-                    if (guest && reason == "guest-reset") return "reset";
+                    if ((guest && reason == "guest-reset") || reason == "host-qmp-system-reset") return "reset";
                     return reason ?? "shutdown";
                 }
             }
