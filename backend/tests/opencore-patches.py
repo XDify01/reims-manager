@@ -33,7 +33,7 @@ class OpenCorePatches(unittest.TestCase):
             result = plistlib.loads(base.read_bytes())
             self.assertEqual(result['NVRAM']['Add'][APPLE]['csr-active-config'], bytes(4))
             self.assertEqual(result['PlatformInfo']['Generic']['SystemProductName'], 'iMac20,1')
-            self.assertEqual(result['Misc']['Security']['SecureBootModel'], 'x86legacy')
+            self.assertEqual(result['Misc']['Security']['SecureBootModel'], 'Disabled')
             self.assertEqual(result['Misc']['Security']['ScanPolicy'], (1 << 0) | (1 << 8) | (1 << 9))
             self.assertFalse(result['Misc']['Boot']['HideAuxiliary'])
             self.assertEqual(result['DeviceProperties']['Add']['PciRoot(0x0)/Pci(0x3,0x0)'], {'built-in': b'\x01'})
@@ -73,7 +73,7 @@ class OpenCorePatches(unittest.TestCase):
                 runpy.run_path(str(SCRIPTS/'boot-policy.py'), run_name='__main__')
             finally:
                 sys.argv = previous
-            expected = copy.deepcopy(original); expected['Misc']['Security']['ScanPolicy'] = 0x301
+            expected = copy.deepcopy(original); expected['Misc']['Security'].update(ScanPolicy=0x301, SecureBootModel='Disabled')
             self.assertEqual(plistlib.loads(destination.read_bytes()), expected)
             self.assertEqual(source.read_bytes(), before)
 
@@ -130,7 +130,7 @@ class OpenCorePatches(unittest.TestCase):
             # Revert restores strict security and CSR
             run_script(enabled_p, reverted_p, 'Disable')
             reverted = plistlib.loads(reverted_p.read_bytes())
-            self.assertEqual(reverted['Misc']['Security']['SecureBootModel'], 'x86legacy')
+            self.assertEqual(reverted['Misc']['Security']['SecureBootModel'], 'Disabled')
             self.assertEqual(reverted['Misc']['Security']['DmgLoading'], 'Signed')
             self.assertEqual(reverted['NVRAM']['Add'][APPLE]['csr-active-config'], bytes(4))
             args_reverted = reverted['NVRAM']['Add'][APPLE]['boot-args'].split()

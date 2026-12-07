@@ -210,7 +210,7 @@ def patch_config(
         _reconcile_golden_gate_patches(kernel, kernel_patches)
     else:
         security['ScanPolicy'] = 0x301
-        security['SecureBootModel'] = 'x86legacy'
+        security['SecureBootModel'] = 'Disabled'
         security['DmgLoading'] = 'Signed'
         add_apple['csr-active-config'] = bytes(4)
         cleaned = [tok for tok in tokens if tok not in RELAXATION_ONLY_ARGS and not tok.startswith('amfi_force_policy=')]

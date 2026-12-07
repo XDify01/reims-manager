@@ -23,7 +23,7 @@ Enabling `EnableGoldenGateProfile` saves an OpenCore backup first (`backups/open
 
 | Setting | Strict Default (Tahoe) | Golden Gate PoC Profile |
 | --- | --- | --- |
-| `Misc.Security.SecureBootModel` | `x86legacy` | `Disabled` |
+| `Misc.Security.SecureBootModel` | `Disabled` | `Disabled` |
 | `Misc.Security.DmgLoading` | `Signed` | `Any` |
 | `Misc.Security.ScanPolicy` | `0x301` | `0x301` |
 | `NVRAM.Add[APPLE].csr-active-config` | `00000000` | `03080000` (`0x803`) |
@@ -33,7 +33,7 @@ Enabling `EnableGoldenGateProfile` saves an OpenCore backup first (`backups/open
 
 While `"boot_profile": "golden-gate-poc"` is active, `EnableGuestBridge` refuses to apply the Darwin 25 `ReimsMetalCompat.kext` addon.
 
-Use **Revert Golden Gate Profile** (`DisableGoldenGateProfile`) to restore strict `x86legacy` / `Signed` / `csr-active-config = 00000000` settings.
+Use **Revert Golden Gate Profile** (`DisableGoldenGateProfile`) to restore Tahoe settings with signed DMG loading and `csr-active-config = 00000000`.
 
 ## 3. Diagnostic Log Collection
 

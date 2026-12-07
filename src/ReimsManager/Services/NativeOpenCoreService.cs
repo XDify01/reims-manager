@@ -895,7 +895,7 @@ internal static partial class NativeOpenCoreService
             await EnsureAppleAccountAndEthernetAsync(python, candidate, cancellation).ConfigureAwait(false);
             await NativeToolRunner.RunCheckedAsync(ocvalidate, [candidate], cancellation: cancellation).ConfigureAwait(false);
             File.Move(candidate, plist, overwrite: true);
-            outputMsg = $"起動項目を APFS / HFS に限定しました。変更前の設定: {backup}";
+            outputMsg = $"起動項目を APFS / HFS に限定し、Apple Secure Boot を無効にしました。変更前の設定: {backup}";
         }
 
         if (goldenGateProfile != "Keep") {
