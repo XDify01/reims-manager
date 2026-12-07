@@ -35,31 +35,7 @@ $bootPath = $paths | Where-Object { $_.Replace('\', '/') -match '(^|/)System/Lib
 if (!$versionPath -or !$bootPath) { throw 'No installer SystemVersion.plist and boot.efi found; media has not been prepared.' }
 # Extract only the two small inspection files; never expand the installer payload.
 Invoke-ReimsTool $SevenZip @('e', '-y', "-o$inspection", $Iso, $versionPath, $bootPath) | Out-Null
-$script = @'
-import json, pathlib, plistlib, struct, sys
-image, folder = map(pathlib.Path, sys.argv[1:3])
-with image.open('rb') as f:
-    header = f.read(1024)
-    f.seek(16 * 2048)
-    iso9660 = f.read(7)[1:6] == b'CD001'
-if header[:2] == b'ER' and header[512:514] == b'PM':
-    kind, container = 'disk', 'APM/HFS+'
-elif iso9660:
-    kind, container = 'cdrom', 'ISO9660'
-else:
-    raise SystemExit('Unsupported media header; refusing to infer format from extension.')
-version = plistlib.loads((folder / 'SystemVersion.plist').read_bytes())
-b = (folder / 'boot.efi').read_bytes()
-if b[:2] != b'MZ' or len(b) < 64:
-    raise SystemExit('boot.efi is not a PE image.')
-off = struct.unpack_from('<I', b, 0x3c)[0]
-if b[off:off+4] != b'PE\0\0' or struct.unpack_from('<H', b, off+4)[0] != 0x8664:
-    raise SystemExit('Installer boot.efi is not x86_64.')
-print(json.dumps({'schema':1, 'path':str(image), 'bytes':image.stat().st_size,
-    'container':container, 'media_kind':kind, 'boot_architecture':'x86_64',
-    'product_version':version['ProductVersion'], 'product_build':version['ProductBuildVersion']}))
-'@
-$json = $script | & $python -X utf8 - $Iso $inspection
+$json = & $python -X utf8 (Join-Path $PSScriptRoot 'opencore/installer-media.py') $Iso $inspection
 if ($LASTEXITCODE -ne 0) { throw 'Installer header/version/architecture validation failed.' }
 $media = $json | ConvertFrom-Json -AsHashtable
 $media.last_write_ticks = $modified

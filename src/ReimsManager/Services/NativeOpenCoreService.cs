@@ -1178,31 +1178,8 @@ internal static partial class NativeOpenCoreService
             throw new InvalidDataException("No installer SystemVersion.plist and boot.efi found; media has not been prepared.");
 
         await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", $"-o{inspection}", fullIso, verPath, bootPath], timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
-        const string inspectPy = """
-            import json, pathlib, plistlib, struct, sys
-            image, folder = map(pathlib.Path, sys.argv[1:3])
-            with image.open('rb') as f:
-                header = f.read(1024)
-                f.seek(16 * 2048)
-                iso9660 = f.read(7)[1:6] == b'CD001'
-            if header[:2] == b'ER' and header[512:514] == b'PM':
-                kind, container = 'disk', 'APM/HFS+'
-            elif iso9660:
-                kind, container = 'cdrom', 'ISO9660'
-            else:
-                raise SystemExit('Unsupported media header; refusing to infer format from extension.')
-            version = plistlib.loads((folder / 'SystemVersion.plist').read_bytes())
-            b = (folder / 'boot.efi').read_bytes()
-            if b[:2] != b'MZ' or len(b) < 64:
-                raise SystemExit('boot.efi is not a PE image.')
-            off = struct.unpack_from('<I', b, 0x3c)[0]
-            if b[off:off+4] != b'PE\0\0' or struct.unpack_from('<H', b, off+4)[0] != 0x8664:
-                raise SystemExit('Installer boot.efi is not x86_64.')
-            print(json.dumps({'schema':1, 'path':str(image), 'bytes':image.stat().st_size,
-                'container':container, 'media_kind':kind, 'boot_architecture':'x86_64',
-                'product_version':version['ProductVersion'], 'product_build':version['ProductBuildVersion']}))
-            """;
-        string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", "-", fullIso, inspection], stdinText: inspectPy, cancellation: cancellation).ConfigureAwait(false);
+        string inspectPy = NativeStatusService.ResolveScriptAssetPath("opencore/installer-media.py");
+        string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", inspectPy, fullIso, inspection], cancellation: cancellation).ConfigureAwait(false);
         var mediaObj = JsonNode.Parse(mediaJson)!.AsObject();
         mediaObj["last_write_ticks"] = modified;
         isoFile.Refresh();
