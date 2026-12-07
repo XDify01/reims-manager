@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "engine-winq-d1590567-386ebe8e-1",
+  "release_repository": "XDify01/reims-manager",
+  "asset": "WinQEngine-win-x64.zip",
+  "sources": {
+    "reims": {
+      "repository": "https://github.com/tqmane/reims-vgpu",
+      "commit": "28979c8cf52766efa25bd6c084c76fad3e3c1414"
+    },
+    "qemu": {
+      "repository": "https://github.com/XDify01/winq-emu-qemu",
+      "commit": "d159056710cd4aaacd41e55c1886edb953483713"
+    },
+    "metal2vulkan": {
+      "repository": "https://github.com/tqmane/metal2vulkan",
+      "commit": "7f09d6be92aa98fb8f5cf4d47c8441d2351bc6fb"
+    },
+    "libusb": {
+      "repository": "https://github.com/tqmane/reims-libusb",
+      "commit": "7da948a09b4923706cc3a4bbf52fcdfe0877fecc"
+    },
+    "virglrenderer": {
+      "repository": "https://github.com/XDify01/winq-emu-virglrenderer",
+      "commit": "386ebe8e95a45745dd5ba6eafc5fcdb4a3567361"
+    }
+  },
+  "opencore": {
+    "version": "1.0.8",
+    "file": "OpenCore-1.0.8-RELEASE.zip",
+    "url": "https://github.com/acidanthera/OpenCorePkg/releases/download/1.0.8/OpenCore-1.0.8-RELEASE.zip",
+    "sha256": "2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b"
+  },
+  "firmware": {
+    "repository": "https://github.com/qemu/qemu",
+    "commit": "aeec49e8170de7846f476124602cf7acd400c3df",
+    "files": {
+      "edk2-x86_64-code.fd.bz2": "f4d7c29fccb5e1d4d851eaddc41a5c4feec7de96ca7ad9bbf96f4d09838ef973",
+      "edk2-i386-vars.fd.bz2": "83470f393b9a200838b2292a65ca5708a109005d65a6422f3fa23cb21c8179b9",
+      "edk2-licenses.txt": "1ddeaed2e7d2e9ecb960bdfc1b8ee45387aff70d056d985d145949af3951657c"
+    }
+  },
+  "seven_zip": {
+    "version": "26.04",
+    "file": "7z2604-x64.exe",
+    "url": "https://github.com/ip7z/7zip/releases/download/26.04/7z2604-x64.exe",
+    "sha256": "d54bf805f9f3704d1e8db2fa3498ae7ef2df0312b40b558e7c71c734430a665d"
+  }
+}

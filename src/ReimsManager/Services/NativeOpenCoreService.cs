@@ -524,6 +524,7 @@ internal static partial class NativeOpenCoreService
                     ?? ResolveEngineFirmwareOrRomPath(engineRoot, "rom", ".work/target/dist-vulkan/share/reims-vgpu/ReimsVgpu.rom");
                 var cfg = new JsonObject {
                     ["schema"] = 1,
+                    ["guest_os"] = "macos",
                     ["cpus"] = cpus,
                     ["memory_mib"] = memoryMiB,
                     ["resolution"] = "1920x1080",
@@ -704,6 +705,7 @@ internal static partial class NativeOpenCoreService
             : GenerateRandomMac();
         var cfg = new JsonObject {
             ["schema"] = 1,
+            ["guest_os"] = "macos",
             ["cpus"] = 4,
             ["memory_mib"] = 8192,
             ["resolution"] = "1920x1080",
@@ -1249,6 +1251,7 @@ internal static partial class NativeOpenCoreService
             ?? ResolveEngineFirmwareOrRomPath(engineRoot, "rom", ".work/target/dist-vulkan/share/reims-vgpu/ReimsVgpu.rom");
         var cfg = new JsonObject {
             ["schema"] = 1,
+            ["guest_os"] = "macos",
             ["cpus"] = 8,
             ["memory_mib"] = 8192,
             ["resolution"] = "1920x1080",

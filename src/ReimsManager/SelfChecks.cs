@@ -404,6 +404,21 @@ internal static class SelfChecks
         };
 
         string[] tahoeArgs = [.. NativeGuestAndLaunchService.BuildQemuArguments(engineDir, vmDir, cfg, runDir, paused: false, withoutInstaller: true, hideHostCursor: true, goldenGate: false)];
+        var explicitMacOs = cfg.DeepClone().AsObject();
+        explicitMacOs["guest_os"] = "macos";
+        if (!tahoeArgs.SequenceEqual(NativeGuestAndLaunchService.BuildQemuArguments(
+                engineDir, vmDir, explicitMacOs, runDir, paused: false, withoutInstaller: true, hideHostCursor: true)))
+            throw new Exception("An explicit macOS profile changed legacy launch arguments.");
+        foreach (string guestOs in new[] { "linux", "windows" }) {
+            var futureProfile = new JsonObject { ["guest_os"] = guestOs };
+            try {
+                NativeGuestAndLaunchService.BuildQemuArguments(
+                    engineDir, vmDir, futureProfile, runDir, paused: false, withoutInstaller: true, hideHostCursor: false);
+                throw new Exception($"The {guestOs} profile fell through to the macOS launch arguments.");
+            } catch (NotSupportedException) {
+                // Non-macOS profiles must be rejected before reading macOS-only fields.
+            }
+        }
         string tahoeLine = string.Join(" ", tahoeArgs);
         if (!tahoeLine.Contains("apple-gfx-pci") || !tahoeLine.Contains("display-modes") ||
             !tahoeLine.Contains("hide-host-cursor") || !tahoeLine.Contains("x-speed=16,x-width=32") ||

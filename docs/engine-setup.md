@@ -241,3 +241,29 @@ disk, serialized GPU data, credentials or personal SMBIOS values are shipped.
 The current engine retains the immutable addon artifact and adds no new addon
 OS qualification. Diagnostic log filters may be explicitly supplied for a
 comparison; ordinary launches retain the default log level.
+
+## Combined WINQ development engine
+
+The combined engine uses the QEMU and virglrenderer revisions in
+`backend/winq-engine-lock.json`, with the existing Reims runtime and OpenCore
+assets. Build it on the Windows UCRT64 toolchain used by the engine workflow.
+Install the additional UCRT64 packages `libepoxy` and `python-yaml` alongside the
+workflow's dependencies.
+
+From the manager checkout, with a fresh `.work/engine-build` directory, run:
+
+```powershell
+pwsh -File tools/build-engine.ps1 -MsysRoot C:\msys64 -WinQ
+```
+
+The build produces `artifacts/engine/WinQEngine-win-x64.zip` and its SHA-256
+sidecar. In Engine Setup, select the local ZIP and a new destination. Keep the
+current engine folder available for existing VM configurations whose firmware
+or ROM paths refer to it. The existing online setup continues to select the
+published Reims packages.
+
+Before using the combined engine for an existing macOS VM, start a VM with the
+standard OpenCore profile and confirm Reims graphics, shutdown, and reboot on
+Windows. The package probes check for WHPX, the Apple graphics device, and the
+Venus property of the virtio graphics device. A successful probe establishes
+device availability. Actual graphics operation requires a guest run.

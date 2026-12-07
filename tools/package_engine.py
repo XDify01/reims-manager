@@ -176,8 +176,12 @@ def main():
     parser.add_argument('--libusb-source', type=Path, help='Clean pinned libusb checkout')
     parser.add_argument('--libusb-build', type=Path, help='Installed UCRT libusb prefix with build receipt')
     parser.add_argument('--iphone-driver-package', type=Path, help='Verified expanded official driver/API bundle')
+    parser.add_argument('--winq', action='store_true', help='Use the combined WINQ engine source pins')
+    parser.add_argument('--virgl-source', type=Path, help='Clean pinned virglrenderer checkout')
+    parser.add_argument('--virgl-prefix', type=Path, help='Isolated virglrenderer install prefix')
     args = parser.parse_args()
-    lock = json.loads((Path(__file__).parent.parent/'backend/engine-lock.json').read_text())
+    lock_name = 'winq-engine-lock.json' if args.winq else 'engine-lock.json'
+    lock = json.loads((Path(__file__).parent.parent/'backend'/lock_name).read_text())
     package_engine(args, lock)
 
 
@@ -186,6 +190,16 @@ def package_engine(args, lock):
     qemu_source = args.qemu_source or args.source/'vendor/qemu'
     validate_sources(args.source, qemu_source, lock)
     usb = libusb_inputs(args, lock)
+    virgl_pin = lock['sources'].get('virglrenderer')
+    virgl_source = getattr(args, 'virgl_source', None)
+    virgl_prefix = getattr(args, 'virgl_prefix', None)
+    if virgl_pin:
+        if virgl_source is None or virgl_prefix is None:
+            raise ValueError('WINQ packaging requires the pinned virglrenderer checkout and install prefix')
+        validate_source(virgl_source, 'virglrenderer', virgl_pin)
+    elif virgl_source is not None or virgl_prefix is not None:
+        raise ValueError('virglrenderer inputs require a pinned engine')
+
     library = args.reims_dist/'lib' if args.reims_dist else qemu
     rom = args.reims_dist/'share/reims-vgpu/ReimsVgpu.rom' if args.reims_dist else qemu/'ReimsVgpu.rom'
     graphics_rom_candidates = [
@@ -211,6 +225,10 @@ def package_engine(args, lock):
         dll, api, bsd, copying = usb
         seeds += [dll, api]  # libusbK is dynamically loaded, absent from PE imports.
         search = [dll.parent, api.parent] + search
+    if virgl_pin:
+        virgl = virgl_prefix/'bin/libvirglrenderer-1.dll'
+        seeds.append(virgl)
+        search.insert(0, virgl.parent)
     collect_dlls(seeds, out/'bin', search, Path(os.environ['SystemRoot'])/'System32')
     bios = qemu_source/'pc-bios'
     for name in ('bios.bin', 'bios-256k.bin', 'vgabios-stdvga.bin', 'kvmvapic.bin', 'efi-e1000.rom', 'efi-e1000e.rom', 'efi-virtio.rom', 'efi-vmxnet3.rom'):
@@ -239,6 +257,8 @@ def package_engine(args, lock):
         # Reims uses SPDX-named LICENSES; fail rather than omit its licenses.
         shutil.copy2(args.source/'LICENSES'/name, out/'licenses'/name)
     shutil.copy2(qemu_source/'COPYING', out/'licenses/QEMU-COPYING')
+    if virgl_pin:
+        shutil.copy2(virgl_source/'COPYING', out/'licenses/virglrenderer-COPYING')
     shutil.copytree(args.msys/'ucrt64/share/licenses', out/'licenses/native-dependencies')
     if usb:
         shutil.copy2(bsd, out/'licenses'/bsd.name)
