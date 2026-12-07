@@ -52,16 +52,45 @@ def media_format(image):
     )
 
 
+def pe_machine(image):
+    if len(image) >= 64 and image[:2] == b'MZ':
+        offset = struct.unpack_from('<I', image, 0x3c)[0]
+        if offset + 6 <= len(image) and image[offset:offset + 4] == b'PE\0\0':
+            return struct.unpack_from('<H', image, offset + 4)[0]
+    return None
+
+
+def verify_booter(image):
+    magic = image[:4]
+    # Apple EFI fat binaries use a little-endian architecture table.
+    if magic == struct.pack('<I', 0x0EF1FAB9):
+        if len(image) < 8:
+            raise SystemExit('Apple EFI boot.efi has a truncated fat header.')
+        count = struct.unpack_from('<I', image, 4)[0]
+        table_end = 8 + count * 20
+        if not count or table_end > len(image):
+            raise SystemExit('Apple EFI boot.efi has an invalid architecture table.')
+        for entry in range(8, table_end, 20):
+            cpu, _, offset, size, _ = struct.unpack_from('<5I', image, entry)
+            if cpu == 0x01000007 and offset >= table_end and offset + size <= len(image):
+                if pe_machine(memoryview(image)[offset:offset + size]) == 0x8664:
+                    return
+        raise SystemExit('Apple EFI boot.efi has no valid x86_64 PE slice.')
+
+    machine = pe_machine(image)
+    if machine is None:
+        signature = image[:8].hex(' ') or 'empty file'
+        raise SystemExit(f'Unrecognized boot.efi format ({signature}). Use Intel macOS installer or recovery media.')
+    if machine != 0x8664:
+        raise SystemExit('Installer boot.efi is not x86_64.')
+
+
 def main():
     image, folder = map(pathlib.Path, sys.argv[1:3])
     kind, container = media_format(image)
     version = plistlib.loads((folder / 'SystemVersion.plist').read_bytes())
     booter = (folder / 'boot.efi').read_bytes()
-    if len(booter) < 64 or booter[:2] != b'MZ':
-        raise SystemExit('boot.efi is not a PE image.')
-    offset = struct.unpack_from('<I', booter, 0x3c)[0]
-    if booter[offset:offset + 6] != b'PE\0\0\x64\x86':
-        raise SystemExit('Installer boot.efi is not x86_64.')
+    verify_booter(booter)
     print(json.dumps({
         'schema': 1, 'path': str(image), 'bytes': image.stat().st_size,
         'container': container, 'media_kind': kind, 'boot_architecture': 'x86_64',
