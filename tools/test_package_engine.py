@@ -93,6 +93,7 @@ class PackagingTests(unittest.TestCase):
                 if winq:
                     args.virgl_source, args.virgl_prefix = root/'virgl-source', root/'virgl-install'
                     lock['sources']['virglrenderer'] = {'commit': 'c'*40}
+                    write(qemu_source/'pc-bios/vgabios-virtio.bin', b'authored VirtIO VGA ROM fixture')
                     write(args.virgl_source/'COPYING', b'virgl license')
                     write(args.virgl_prefix/'bin/libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
                     write(args.virgl_prefix/'bin/virgl-dependency.dll', pe())
@@ -131,6 +132,10 @@ class PackagingTests(unittest.TestCase):
                 self.assertTrue((args.output/'bin/vulkan-1.dll').is_file())
                 if winq:
                     self.assertTrue((args.output/'bin/libvirglrenderer-1.dll').is_file())
+                    rom_path = 'share/qemu/vgabios-virtio.bin'
+                    self.assertEqual((args.output/rom_path).read_bytes(), b'authored VirtIO VGA ROM fixture')
+                    manifest = json.loads((args.output/'reims-engine.json').read_text())
+                    self.assertEqual(manifest['files'][rom_path], hashlib.sha256((args.output/rom_path).read_bytes()).hexdigest())
                     self.assertTrue((args.output/'bin/virgl-dependency.dll').is_file())
                     self.assertEqual((args.output/'licenses/virglrenderer-COPYING').read_bytes(), b'virgl license')
                 if usb:

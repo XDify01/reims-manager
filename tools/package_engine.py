@@ -243,6 +243,8 @@ def package_engine(args, lock):
     bios = qemu_source/'pc-bios'
     for name in ('bios.bin', 'bios-256k.bin', 'vgabios-stdvga.bin', 'kvmvapic.bin', 'efi-e1000.rom', 'efi-e1000e.rom', 'efi-virtio.rom', 'efi-vmxnet3.rom'):
         shutil.copy2(bios/name, out/'share/qemu'/name)
+    if virgl_pin:
+        shutil.copy2(bios/'vgabios-virtio.bin', out/'share/qemu/vgabios-virtio.bin')
     for name, digest in lock['firmware']['files'].items():
         source = args.downloads/name
         if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
