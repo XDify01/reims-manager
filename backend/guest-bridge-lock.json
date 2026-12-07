@@ -4,7 +4,7 @@
   "release_repository": "tqmane/reims-manager",
   "asset": "ReimsGuestBridge.zip",
   "required_engine_id": "engine-b8b4486c-7100064d-2",
-  "compatible_engine_ids": ["engine-b8b4486c-7100064d-2", "engine-18f8c615-b17ae091-3", "engine-bf36211a-b17ae091-4", "engine-3bdf7474-b17ae091-5", "engine-eb4d6cc0-b17ae091-6", "engine-ec5b039a-b17ae091-7", "engine-e26a85b4-b17ae091-8", "engine-e2e30dc4-b17ae091-9", "engine-e2e30dc4-93048dd3-10", "engine-07460212-93048dd3-11", "engine-07460212-93048dd3-12", "engine-07460212-fbba9f15-13", "engine-15e71da0-fbba9f15-14", "engine-28979c8c-fbba9f15-15"],
+  "compatible_engine_ids": ["engine-b8b4486c-7100064d-2", "engine-18f8c615-b17ae091-3", "engine-bf36211a-b17ae091-4", "engine-3bdf7474-b17ae091-5", "engine-eb4d6cc0-b17ae091-6", "engine-ec5b039a-b17ae091-7", "engine-e26a85b4-b17ae091-8", "engine-e2e30dc4-b17ae091-9", "engine-e2e30dc4-93048dd3-10", "engine-07460212-93048dd3-11", "engine-07460212-93048dd3-12", "engine-07460212-fbba9f15-13", "engine-15e71da0-fbba9f15-14", "engine-28979c8c-fbba9f15-15", "engine-winq-d1590567-386ebe8e-1"],
   "min_kernel": "25.0.0",
   "max_kernel": "25.99.99",
   "macos": "26.x",
