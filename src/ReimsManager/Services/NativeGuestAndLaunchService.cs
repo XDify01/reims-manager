@@ -384,6 +384,7 @@ internal static partial class NativeGuestAndLaunchService
             Path.Combine(runDir, "stdout.log"),
             Path.Combine(runDir, "stderr.log"),
             usbBackend, headless, showNativeWindow: linux && !headless);
+        if (linux) _ = RecordLinuxProcessExitAsync(pid, ticks, runDir);
 
         string cpuPolicyNote = "";
         try {
@@ -515,6 +516,23 @@ internal static partial class NativeGuestAndLaunchService
                 cts.Dispose();
             }
         }, ct);
+    }
+
+    private static async Task RecordLinuxProcessExitAsync(int pid, long startTicks, string runDir)
+    {
+        try {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            _ = process.SafeHandle;
+            if (process.StartTime.ToUniversalTime().Ticks != startTicks) return;
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            int exitCode = process.ExitCode;
+            AtomicFileStore.WriteTextAtomicCore(Path.Combine(runDir, "exit.json"), JsonSerializer.Serialize(new {
+                pid, exit_code = exitCode, exit_hex = $"0x{unchecked((uint)exitCode):X8}"
+            }));
+        } catch (Exception error) when (error is ArgumentException or InvalidOperationException or
+                                       IOException or UnauthorizedAccessException or Win32Exception) {
+            // The process may have exited before it could be observed.
+        }
     }
 
     private static (int Pid, long StartTicks) StartDetachedQemuProcess(
@@ -702,10 +720,14 @@ internal static partial class NativeGuestAndLaunchService
         bool paused, bool withoutInstaller, bool hideHostCursor,
         bool goldenGate = false, string? romOverride = null, bool? forceNoReboot = null)
     {
-        if (IsLinuxLaunchProfile(config))
-            return NativeLinuxProfile.BuildArguments(config, vmDirectory, paused, withoutInstaller,
-                forceNoReboot ?? ColdRebootRequired(linux: true, withInstaller: !withoutInstaller));
         static string QPath(string p) => p.Replace('\\', '/').Replace(",", ",,");
+        if (IsLinuxLaunchProfile(config)) {
+            var linuxArgs = NativeLinuxProfile.BuildArguments(config, vmDirectory, paused, withoutInstaller,
+                forceNoReboot ?? ColdRebootRequired(linux: true, withInstaller: !withoutInstaller));
+            linuxArgs.AddRange(["-chardev", $"file,id=linuxserial,path={QPath(Path.Combine(runDir, "serial.log"))}",
+                "-serial", "chardev:linuxserial"]);
+            return linuxArgs;
+        }
         string audio = config["audio"]?.GetValue<string>() ?? "none";
         if (audio is not ("none" or "dsound")) throw new InvalidDataException("Unknown Windows audio backend.");
 
