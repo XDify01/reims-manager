@@ -17,6 +17,10 @@ function Get-ReimsEngineLocks {
     if ($primary) { $primary }
     $gg = Get-ReimsGoldenGateEngineLock
     if ($gg -and (!$primary -or $gg.id -cne $primary.id)) { $gg }
+    $winqPath = Join-Path $PSScriptRoot 'winq-engine-lock.json'
+    if (Test-Path -LiteralPath $winqPath -PathType Leaf) {
+        Get-Content -Raw -LiteralPath $winqPath | ConvertFrom-Json -AsHashtable
+    }
 }
 
 function Join-ReimsPackagePath([string]$Directory, [string]$Relative) {
@@ -43,6 +47,9 @@ function Read-ReimsEngine([string]$Directory, [switch]$VerifyFiles) {
         }
     }
     if ($m.schema -ne 1 -or !$matchedPin) { throw 'Unsupported engine package. Use the engine version paired with this manager.' }
+    if ($matchedPin.sources.ContainsKey('virglrenderer') -and !$m.files.ContainsKey('bin/libvirglrenderer-1.dll')) {
+        throw 'The WINQ engine is missing libvirglrenderer-1.dll.'
+    }
     foreach ($source in $matchedPin.sources.Keys) {
         if ($m.sources[$source].commit -ne $matchedPin.sources[$source].commit -or $m.sources[$source].repository -ne $matchedPin.sources[$source].repository) { throw "Unexpected source revision: $source" }
     }
@@ -122,14 +129,20 @@ function Test-ReimsNativeEngine([string]$Directory, [ValidateRange(1,30000)][int
     $m = Read-ReimsEngine $Directory
     if (!$m) { throw 'Engine manifest not found.' }
     $gfxDevice = if ($m.ContainsKey('kind') -and $m.kind -ceq 'golden-gate') { 'reims-graphics-pci' } else { 'apple-gfx-pci' }
-    foreach ($probe in @(@('qemu','--version','QEMU'), @('qemu_img','--version','qemu-img'), @('qemu_io','--version','qemu-io'), @('seven_zip','i','7-Zip'), @('qemu','-accel','whpx'), @('qemu','-device',$gfxDevice))) {
+    $probes = @(@('qemu','--version','QEMU'), @('qemu_img','--version','qemu-img'), @('qemu_io','--version','qemu-io'), @('seven_zip','i','7-Zip'), @('qemu','-accel','whpx'), @('qemu','-device',$gfxDevice))
+    if ($m.sources.ContainsKey('virglrenderer')) {
+        $probes += ,@('qemu','-device','venus=','virtio-vga-gl,help')
+    }
+    foreach ($probe in $probes) {
         $info = [Diagnostics.ProcessStartInfo]::new((Join-ReimsPackagePath $Directory $m.paths[$probe[0]]))
         $info.UseShellExecute=$false; $info.CreateNoWindow=$true
         $info.WorkingDirectory=$Directory
         $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true
         # DLLs must resolve beside the executable or from Windows, never from MSYS2/PATH.
         $info.Environment['PATH']="$env:SystemRoot/System32;$env:SystemRoot"
-        $info.ArgumentList.Add($probe[1]); if ($probe[1] -in @('-device','-accel')) { $info.ArgumentList.Add('help') }
+        $info.ArgumentList.Add($probe[1])
+        if ($probe.Count -gt 3) { $info.ArgumentList.Add($probe[3]) }
+        elseif ($probe[1] -in @('-device','-accel')) { $info.ArgumentList.Add('help') }
         $process=[Diagnostics.Process]::Start($info)
         try {
             $stdout=$process.StandardOutput.ReadToEndAsync(); $stderr=$process.StandardError.ReadToEndAsync()

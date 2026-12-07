@@ -39,8 +39,8 @@ def pe(import_name=None, delayed=False):
 
 class PackagingTests(unittest.TestCase):
     def test_package_default_and_split_release_layouts(self):
-        for split, usb in product((False, True), repeat=2):
-            with self.subTest(split=split, libusb=usb), tempfile.TemporaryDirectory() as tmp:
+        for split, usb, winq in product((False, True), repeat=3):
+            with self.subTest(split=split, libusb=usb, winq=winq), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp).resolve()
                 source, msys = root/'source', root/'msys'
                 qemu_source = root/'qemu-source' if split else source/'vendor/qemu'
@@ -90,6 +90,12 @@ class PackagingTests(unittest.TestCase):
                                           sevenzip=seven, output=root/'out',
                                           qemu_build=build if split else None,
                                           qemu_source=qemu_source if split else None, reims_dist=dist)
+                if winq:
+                    args.virgl_source, args.virgl_prefix = root/'virgl-source', root/'virgl-install'
+                    lock['sources']['virglrenderer'] = {'commit': 'c'*40}
+                    write(args.virgl_source/'COPYING', b'virgl license')
+                    write(args.virgl_prefix/'bin/libvirglrenderer-1.dll', pe('virgl-dependency.dll'))
+                    write(args.virgl_prefix/'bin/virgl-dependency.dll', pe())
                 driver_pin = None
                 if usb:
                     args.libusb_source, args.libusb_build, args.iphone_driver_package = root/'libusb', root/'usb-install', root/'driver'
@@ -105,6 +111,10 @@ class PackagingTests(unittest.TestCase):
                 self.assertEqual((args.output/'bin/reims_vgpu_c.dll').read_bytes(), release_library)
                 self.assertTrue((args.output/'bin/runtime-dependency.dll').is_file())
                 self.assertTrue((args.output/'bin/vulkan-1.dll').is_file())
+                if winq:
+                    self.assertTrue((args.output/'bin/libvirglrenderer-1.dll').is_file())
+                    self.assertTrue((args.output/'bin/virgl-dependency.dll').is_file())
+                    self.assertEqual((args.output/'licenses/virglrenderer-COPYING').read_bytes(), b'virgl license')
                 if usb:
                     self.assertEqual((args.output/'bin/libusb-1.0.dll').read_bytes(), (args.libusb_build/'bin/libusb-1.0.dll').read_bytes())
                     self.assertEqual((args.output/'bin/libusbK.dll').read_bytes(), (args.iphone_driver_package/'libusbK.dll').read_bytes())

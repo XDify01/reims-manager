@@ -230,14 +230,17 @@ internal static partial class NativeEngineService
 
     private static async Task TestNativeEngineAsync(string directory, CancellationToken cancellation)
     {
-        var probes = new (string Key, string[] Args, string Expected)[] {
+        List<(string Key, string[] Args, string Expected)> probes = [
             ("qemu", ["--version"], "QEMU"),
             ("qemu_img", ["--version"], "qemu-img"),
             ("qemu_io", ["--version"], "qemu-io"),
             ("seven_zip", ["i"], "7-Zip"),
             ("qemu", ["-accel", "help"], "whpx"),
             ("qemu", ["-device", "help"], "apple-gfx-pci|reims-graphics-pci")
-        };
+        ];
+        var manifest = AtomicFileStore.ReadJsonNode(Path.Combine(directory, "reims-engine.json"), 4 * 1024 * 1024);
+        if (manifest["sources"]?["virglrenderer"] is not null)
+            probes.Add(("qemu", ["-device", "virtio-vga-gl,help"], "venus="));
         foreach (var (key, args, expected) in probes) {
             string tool = NativeToolRunner.ResolveEngineTool(directory, key);
             var res = await NativeToolRunner.RunAsync(tool, args, directory, null, isolatedSystemPath: true, timeoutMs: 30_000, cancellation).ConfigureAwait(false);

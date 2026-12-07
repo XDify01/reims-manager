@@ -581,7 +581,7 @@ internal static partial class NativeStatusService
         if (doc["schema"]?.GetValue<int>() != 1)
             throw new InvalidDataException("Unsupported engine package. Use the engine version paired with this manager.");
         string? docId = doc["id"]?.GetValue<string>();
-        foreach (string file in new[] { "engine-lock.json", "golden-gate-engine-lock.json" }) {
+        foreach (string file in new[] { "engine-lock.json", "golden-gate-engine-lock.json", "winq-engine-lock.json" }) {
             string path = ResolveScriptAssetPath(file);
             if (!File.Exists(path)) continue;
             var pin = AtomicFileStore.ReadJsonNode(path, 65536).AsObject();
@@ -648,6 +648,8 @@ internal static partial class NativeStatusService
 
         var paths = doc["paths"]?.AsObject() ?? throw new InvalidDataException("Missing engine paths.");
         var files = doc["files"]?.AsObject() ?? throw new InvalidDataException("Missing engine files.");
+        if (pin["sources"]?["virglrenderer"] is not null && !files.ContainsKey("bin/libvirglrenderer-1.dll"))
+            throw new InvalidDataException("The WINQ engine is missing libvirglrenderer-1.dll.");
         if (!files.ContainsKey("bin/vulkan-1.dll"))
             throw new InvalidDataException("エンジンに Vulkan loader がありません。");
 

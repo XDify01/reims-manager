@@ -108,7 +108,7 @@ $vars = Join-Path $VmRoot 'firmware/OVMF_VARS.fd'
 if (!(Test-Path -LiteralPath $vars)) { Copy-Item -LiteralPath $oc.firmware_vars_template -Destination $vars }
 $random = [Security.Cryptography.RandomNumberGenerator]::GetBytes(3)
 $config = [ordered]@{
-    schema = 1; cpus = 8; memory_mib = 8192; resolution = '1920x1080'; disk_gib = $DiskGiB
+    schema = 1; guest_os = 'macos'; cpus = 8; memory_mib = 8192; resolution = '1920x1080'; disk_gib = $DiskGiB
     cpu = 'Haswell-noTSX,stepping=3,vendor=GenuineIntel,+ssse3,+sse4.2,+popcnt,+avx,+avx2,+aes,+xsave,+xsaveopt,-arat,enforce'
     mac = '52:54:00:' + (($random | ForEach-Object { $_.ToString('x2') }) -join ':')
     qmp_port = $QmpPort; ssh_port = $SshPort; iso = $Iso; media_kind = $media.media_kind

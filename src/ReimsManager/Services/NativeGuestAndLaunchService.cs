@@ -210,6 +210,7 @@ internal static partial class NativeGuestAndLaunchService
         bool withInstaller, bool paused, bool headless, CancellationToken cancellation)
     {
         var config = AtomicFileStore.ReadVmConfig(vmDirectory);
+        RequireMacOsLaunchProfile(config);
         string usbBackend = config["usb_backend"]?.GetValue<string>() ?? "winusb";
         if (usbBackend is not ("winusb" or "usbdk")) throw new InvalidDataException("Invalid saved USB backend.");
 
@@ -653,11 +654,28 @@ internal static partial class NativeGuestAndLaunchService
         }
     }
 
+    private static void RequireMacOsLaunchProfile(JsonObject config)
+    {
+        string guestOs = config.TryGetPropertyValue("guest_os", out var value)
+            ? value?.GetValue<string>() ?? throw new InvalidDataException("Guest OS is empty.")
+            : "macos";
+        switch (guestOs) {
+            case "macos":
+                return;
+            case "linux":
+            case "windows":
+                throw new NotSupportedException($"The {guestOs} launch profile is not available yet.");
+            default:
+                throw new InvalidDataException($"Unknown guest OS: {guestOs}");
+        }
+    }
+
     internal static List<string> BuildQemuArguments(
         string engineRoot, string vmDirectory, JsonObject config, string runDir,
         bool paused, bool withoutInstaller, bool hideHostCursor,
         bool goldenGate = false, string? romOverride = null, bool? forceNoReboot = null)
     {
+        RequireMacOsLaunchProfile(config);
         static string QPath(string p) => p.Replace('\\', '/').Replace(",", ",,");
         string audio = config["audio"]?.GetValue<string>() ?? "none";
         if (audio is not ("none" or "dsound")) throw new InvalidDataException("Unknown Windows audio backend.");
