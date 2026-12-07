@@ -114,6 +114,8 @@ class PackagingTests(unittest.TestCase):
                     driver_pin = self.usb_fixture(args, lock)
                     write(msys/'ucrt64/bin/libusb-1.0.dll', pe('wrong-stock.dll'))
                     write(build/'libusb-1.0.dll', pe('wrong-cached.dll'))
+                    if split and winq:
+                        write(args.existing_winq/'libusb-1.0.dll', pe('wrong-staged.dll'))
                     write(msys/'ucrt64/bin/usb-dependency.dll', pe())
                     write(msys/'ucrt64/bin/api-dependency.dll', pe())
                 with patch.object(package, 'validate_sources') as validate, patch.object(package, 'validate_source'), patch.object(package, 'iphone_driver_lock', return_value=driver_pin), patch.dict(package.os.environ, SystemRoot=str(windows)):

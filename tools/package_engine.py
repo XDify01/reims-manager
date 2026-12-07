@@ -235,6 +235,10 @@ def package_engine(args, lock):
         if existing_winq is not None:
             search.remove(virgl.parent)
         search.insert(0, virgl.parent)
+    if usb:
+        # Resolve libusb imports to the DLL verified by the pinned build receipt.
+        search.remove(dll.parent)
+        search.insert(0, dll.parent)
     collect_dlls(seeds, out/'bin', search, Path(os.environ['SystemRoot'])/'System32')
     bios = qemu_source/'pc-bios'
     for name in ('bios.bin', 'bios-256k.bin', 'vgabios-stdvga.bin', 'kvmvapic.bin', 'efi-e1000.rom', 'efi-e1000e.rom', 'efi-virtio.rom', 'efi-vmxnet3.rom'):
