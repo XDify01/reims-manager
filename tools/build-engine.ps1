@@ -95,7 +95,8 @@ if ($pin.sources.Contains('libusb')) {
     $driverPackage=Join-Path $work 'iphone-usb-driver'
     & "$PSScriptRoot/bundle-iphone-usb-driver.ps1" -ArchiveDirectory $downloads -OutputDirectory $driverPackage -SevenZip (Join-Path $seven '7z.exe') | Out-Null
 }
-& $rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+# The toolchain lives in the build workspace, but rustup itself is installed outside it.
+& $rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
 if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain installation failed.' }
 Invoke-ReimsMsys 'pacman -Q > "$TEMP/../diagnostics/msys2-packages-current.txt"'
 # The pinned xtask dist copies the committed C header; only header/check needs external cbindgen.
