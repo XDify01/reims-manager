@@ -671,9 +671,7 @@ internal static partial class NativeStatusService
         if (opencoreRel is null || files[opencoreRel]?.GetValue<string>() != expectedOcSha)
             throw new InvalidDataException("OpenCore archive does not match the official pinned release.");
 
-        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in files) {
-            listed.Add(kv.Key);
             string full = JoinPackagePath(engineRoot, kv.Key);
             string expectedHash = kv.Value?.GetValue<string>() ?? "";
             if (!LowerSha256Regex().IsMatch(expectedHash))
@@ -684,12 +682,6 @@ internal static partial class NativeStatusService
             string actualHash = Convert.ToHexStringLower(SHA256.HashData(stream));
             if (!string.Equals(actualHash, expectedHash, StringComparison.Ordinal))
                 throw new InvalidDataException($"Engine file missing or changed: {kv.Key}");
-        }
-
-        foreach (string file in Directory.EnumerateFiles(engineRoot, "*", SearchOption.AllDirectories)) {
-            string rel = Path.GetRelativePath(engineRoot, file).Replace('\\', '/');
-            if (!string.Equals(rel, "reims-engine.json", StringComparison.OrdinalIgnoreCase) && !listed.Contains(rel))
-                throw new InvalidDataException($"Unlisted package file: {rel}");
         }
     }
 

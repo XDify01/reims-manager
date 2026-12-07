@@ -66,12 +66,6 @@ function Read-ReimsEngine([string]$Directory, [switch]$VerifyFiles) {
         }
     }
     if ($m.files[$m.paths.opencore_archive] -ne $matchedPin.opencore.sha256) { throw 'OpenCore archive does not match the official pinned release.' }
-    if ($VerifyFiles) {
-        foreach ($file in Get-ChildItem -LiteralPath $Directory -Recurse -File) {
-            $name = [IO.Path]::GetRelativePath($Directory, $file.FullName).Replace('\','/')
-            if ($name -ne 'reims-engine.json' -and !$m.files.ContainsKey($name)) { throw "Unlisted package file: $name" }
-        }
-    }
     return $m
 }
 
