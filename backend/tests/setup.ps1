@@ -40,7 +40,8 @@ if ($bridgeFailure) { throw 'Addon fixture failure' }
     . "$scripts/guest-bridge-release.ps1"
     $bridgePin=Get-ReimsQualifiedGuestBridgeLock
     $engine2='engine-b8b4486c-7100064d-2';$engine3='engine-18f8c615-b17ae091-3'
-    foreach($id in @($engine2,$engine3)){
+    $winqEngine=(Get-Content "$PSScriptRoot/../winq-engine-lock.json" -Raw | ConvertFrom-Json).id
+    foreach($id in @($engine2,$engine3,$winqEngine)){
         if(!(Test-ReimsGuestBridgeEngine $bridgePin @{id=$id})){throw 'Explicit compatible engine rejected'}
     }
     if((Test-ReimsGuestBridgeEngine $bridgePin @{id='foreign-engine'}) -or (Test-ReimsGuestBridgeEngine $bridgePin @{}) -or (Test-ReimsGuestBridgeEngine $bridgePin @{id=@($engine3)})){throw 'Foreign or untyped engine accepted'}
@@ -65,10 +66,10 @@ if ($bridgeFailure) { throw 'Addon fixture failure' }
     if ($c.cpus -ne 4 -or $c.memory_mib -ne 4096 -or $c.disk_gib -ne 300 -or $c.opencore -ne 'qualified-addon-efi' -or !$marker.complete -or !(Test-Path "$VmRoot/tools-ready")) { throw 'Setup did not complete the requested hardware/addon/tools plan' }
     if ($c.connect_installer -isnot [bool] -or !$c.connect_installer) { throw 'Fresh setup did not save its required installer preference' }
     if($marker.engine_id -ne $engine2){throw 'Original engine marker changed'}
-    $script:ReimsEngine=@{id=$engine3}
+    $script:ReimsEngine=@{id=$winqEngine}
     Invoke-ReimsVmSetup $iso 300 4 4096 | Out-Null
     $marker=Get-Content "$VmRoot/state/setup-preparation.json" -Raw | ConvertFrom-Json
-    if($marker.engine_id -ne $engine3){throw 'Setup marker did not record the actual compatible selected engine'}
+    if($marker.engine_id -ne $winqEngine){throw 'Setup marker did not record the selected WINQ engine'}
     $c.connect_installer=$false
     Write-ReimsJson "$VmRoot/state/config.json" $c
     Invoke-ReimsVmSetup $iso 300 4 4096 | Out-Null

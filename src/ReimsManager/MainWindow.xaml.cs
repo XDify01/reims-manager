@@ -84,8 +84,8 @@ public partial class MainWindow : Window
             return false;
         }
         if (action == "SnapshotRestore" && !DiscardPendingChanges()) return false;
-        if (action == "Restart" && IsLinuxVm &&
-            !Confirm("Reset this Linux VM now? Unsaved guest work will be lost.")) return false;
+        if (action == "Restart" && IsVenusVm &&
+            !Confirm("Reset this VM now? Unsaved guest work will be lost.")) return false;
         // Menus, keyboard shortcuts and buttons use exactly the same installer preference.
         if (action == "Start") { args = VmActionPolicy.StartArguments(ConnectIso.IsChecked == true); PrepareStartConsole(); }
         InvalidateReadRequests();
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
             AppendLog(result + "\n");
             success = true;
             if (action == "SetHardware") hardwareDirty = false;
-            if (action == "Start" && IsLinuxVm) loadedHardware = false;
+            if (action == "Start" && IsVenusVm) loadedHardware = false;
             if (action is "SetIdentity" or "GenerateIdentity") identityDirty = false;
             if (action is "SetHardware" or "Setup" or "ImportDisk" or "SnapshotRestore" or "ExpandDisk" or "RemoveBridge" or "EnableGoldenGateProfile" or "DisableGoldenGateProfile") loadedHardware = false;
             if (action == "SnapshotRestore") hardwareDirty = identityDirty = false;
@@ -277,6 +277,8 @@ public partial class MainWindow : Window
             DiskSize.Text = latest.GetProperty("disk_gib").ToString();
             DiskInfo.Text = UiText.Format($"最大容量: {DiskSize.Text} GiB  ·  {latest.GetProperty("disk").GetString()}");
             Iso.Text = HardwareIsoPath.Text = latest.GetProperty("iso").GetString() ?? "";
+            HardwareVirtioIso.Text = latest.TryGetProperty("virtio_iso", out var virtio) ? virtio.GetString() ?? "" : "";
+            HardwareVenusIso.Text = latest.TryGetProperty("venus_iso", out var venus) ? venus.GetString() ?? "" : "";
             bool installer = latest.TryGetProperty("connect_installer", out var preference)
                 ? preference.GetBoolean() : latest.GetProperty("with_installer").GetBoolean();
             ConnectIso.IsChecked = HardwareIso.IsChecked = installer;
@@ -322,7 +324,7 @@ public partial class MainWindow : Window
         string audioLabel = audioOn ? (micOn ? UiText.T("スピーカー・マイク有効") : UiText.T("スピーカー有効")) : UiText.T("オーディオ無効");
         string isoPath = latest.TryGetProperty("iso", out var iv) ? iv.GetString() ?? "" : "";
         string isoPart = !string.IsNullOrWhiteSpace(isoPath) ? $"  ·  {Path.GetFileName(isoPath)}" : "";
-        OverviewMediaSummary.Text = $"{res}  ·  {audioLabel}{isoPart}";
+        OverviewMediaSummary.Text = IsVenusVm ? $"Venus  ·  {audioLabel}{isoPart}" : $"{res}  ·  {audioLabel}{isoPart}";
     }
 
     private void MemoryChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -466,8 +468,16 @@ public partial class MainWindow : Window
 
     private void DismissError(object sender, RoutedEventArgs e) { Feedback.Visibility = Visibility.Collapsed; }
 
-    private string? ChooseIso() { var dialog = new OpenFileDialog { Filter = IsLinuxVm ? "Linux installer ISO|*.iso" : UiText.T("macOS インストーラー|*.iso;*.img|すべてのファイル|*.*") }; return dialog.ShowDialog(this) == true ? dialog.FileName : null; }
+    private string? ChooseIso() { var dialog = new OpenFileDialog { Filter = IsVenusVm ? "Installer ISO|*.iso" : UiText.T("macOS インストーラー|*.iso;*.img|すべてのファイル|*.*") }; return dialog.ShowDialog(this) == true ? dialog.FileName : null; }
     private void BrowseIso(object sender, RoutedEventArgs e) { if (!IsUiBusy && CanOperate("Setup") && ChooseIso() is string path) Iso.Text = path; }
+    private void BrowseHardwareDriverIso(object sender, RoutedEventArgs e)
+    {
+        if (IsUiBusy || !loadedHardware || !IsWindowsVm || !CanOperate("SetHardware")) return;
+        var dialog = new OpenFileDialog { Filter = "ISO image|*.iso" };
+        if (dialog.ShowDialog(this) == true)
+            (sender is FrameworkElement { Tag: "Virtio" } ? HardwareVirtioIso : HardwareVenusIso).Text = dialog.FileName;
+    }
+
     private void BrowseHardwareIso(object sender, RoutedEventArgs e) { if (!IsUiBusy && loadedHardware && CanOperate("SetHardware") && ChooseIso() is string path) HardwareIsoPath.Text = path; }
 
     private void EjectHardwareIso(object sender, RoutedEventArgs e)
@@ -536,6 +546,8 @@ public partial class MainWindow : Window
             "-Resolution", Selected(Resolution), "-Iso", HardwareIsoPath.Text.Trim(),
             "-Audio", Sound.IsChecked == true ? "dsound" : "none"
         };
+        if (IsWindowsVm)
+            args.AddRange(["-VirtioIso", HardwareVirtioIso.Text.Trim(), "-VenusIso", HardwareVenusIso.Text.Trim()]);
         if (!NetworkDraftChanged) args.Add("-PreserveNetwork");
         else {
             args.AddRange(["-Network", Bridge.IsChecked == true ? "bridge" : "nat", "-Adapter", Selected(Tap), "-GuestHost", GuestHost.Text.Trim()]);
@@ -568,7 +580,10 @@ public partial class MainWindow : Window
             InvalidField(DiskSize, UiText.T("現在より大きい容量を 64〜2048 GiB の範囲で指定してください。縮小はできません。"));
             return;
         }
-        if (!Confirm(UiText.Format($"仮想ディスクを {size} GiB に拡張します。macOS 側の APFS 拡張も必要です。"))) return;
+        string confirmation = IsVenusVm
+            ? UiText.Format($"仮想ディスクを {size} GiB に拡張します。VM 内のパーティションとファイルシステムも拡張してください。")
+            : UiText.Format($"仮想ディスクを {size} GiB に拡張します。macOS 側の APFS 拡張も必要です。");
+        if (!Confirm(confirmation)) return;
         await Operate("ExpandDisk", ["-DiskGiB", size.ToString()]);
     }
 

@@ -126,19 +126,21 @@ else: raise AssertionError('Unknown mode accepted')
     Assert-Condition ($LASTEXITCODE -eq 0) 'Account compatibility is version-bounded, reversible and preserves unrelated settings'
 
     # Execute the media parser from the script against synthetic, non-Apple inputs.
-    $mediaAst = [scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $sourceScripts 'prepare-vm.ps1'))).Ast
-    $mediaParser = $mediaAst.Find({ param($node)
-        $node -is [Management.Automation.Language.StringConstantExpressionAst] -and
-        $node.Value.StartsWith('import json, pathlib, plistlib, struct, sys')
-    }, $true).Value
+    $mediaParser = Join-Path $sourceScripts 'opencore/installer-media.py'
     $fixtureDirectory = Join-Path $testRoot 'media-fixture'
     New-Item -ItemType Directory -Path $fixtureDirectory | Out-Null
     $fixtureSetup = @'
 import pathlib, plistlib, struct, sys
 r=pathlib.Path(sys.argv[1])
 image=bytearray(32775)
-image[:2]=b'ER'; image[512:514]=b'PM'
+image[:4]=b'ER\x02\x00'; image[512:514]=b'PM'
 (r/'media.iso').write_bytes(image)
+image=bytearray(32768)
+image[450]=0xee; image[510:512]=b'\x55\xaa'; image[512:520]=b'EFI PART'
+struct.pack_into('<I', image, 524, 92); struct.pack_into('<Q', image, 536, 1)
+(r/'gpt.iso').write_bytes(image)
+image=bytearray(32768); image[1024:1028]=b'H+\x00\x04'
+(r/'hfs.img').write_bytes(image)
 efi=bytearray(256); efi[:2]=b'MZ'; struct.pack_into('<I',efi,0x3c,128)
 efi[128:132]=b'PE\0\0'; struct.pack_into('<H',efi,132,0x8664)
 (r/'boot.efi').write_bytes(efi)
@@ -146,15 +148,22 @@ efi[128:132]=b'PE\0\0'; struct.pack_into('<H',efi,132,0x8664)
 '@
     $fixtureSetup | & $python -X utf8 - $fixtureDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Media fixture setup failed.' }
-    $parsed = $mediaParser | & $python -X utf8 - (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory | ConvertFrom-Json
+    $parsed = & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory | ConvertFrom-Json
     Assert-Condition ($LASTEXITCODE -eq 0 -and $parsed.media_kind -eq 'disk' -and $parsed.boot_architecture -eq 'x86_64') 'APM parser identifies x86_64 PE booters'
+    foreach ($fixture in @(@{ name='gpt.iso'; container='GPT' }, @{ name='hfs.img'; container='HFS+' })) {
+        $parsed = & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory $fixture.name) $fixtureDirectory | ConvertFrom-Json
+        Assert-Condition ($LASTEXITCODE -eq 0 -and $parsed.media_kind -eq 'disk' -and $parsed.container -eq $fixture.container) "Recognize $($fixture.container) as a raw disk"
+    }
     $badPe = [IO.File]::ReadAllBytes((Join-Path $fixtureDirectory 'boot.efi'))
     $badPe[132] = 0x64; $badPe[133] = 0xaa
     [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'boot.efi'), $badPe)
-    $mediaParser | & $python -X utf8 - (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
+    & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
     Assert-Condition ($LASTEXITCODE -ne 0) 'ARM64 booters are refused'
+    [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'boot.efi'), [byte[]]::new(0))
+    $parsed = & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory | ConvertFrom-Json
+    Assert-Condition ($LASTEXITCODE -eq 0 -and $parsed.boot_architecture -eq 'unknown') 'An empty extracted booter leaves offline architecture verification unknown'
     [IO.File]::WriteAllBytes((Join-Path $fixtureDirectory 'media.iso'), [byte[]]::new(32775))
-    $mediaParser | & $python -X utf8 - (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
+    & $python -X utf8 $mediaParser (Join-Path $fixtureDirectory 'media.iso') $fixtureDirectory 2>$null | Out-Null
     Assert-Condition ($LASTEXITCODE -ne 0) 'Unknown containers are refused even with an .iso suffix'
 
     # Check Windows command-line quoting by asking a native process what it received.
@@ -316,8 +325,8 @@ apple = '7C436110-AB2A-4BBB-A880-FE41995C9F82'
 assert c['NVRAM']['Add'][apple]['csr-active-config'] == bytes(4)
 assert 'amfi' not in c['NVRAM']['Add'][apple]['boot-args'].lower()
 assert c['Misc']['Security']['DmgLoading'] == 'Signed'
-assert c['Misc']['Security']['SecureBootModel'] == 'x86legacy', 'VM IMG4 identity must match the software verifier'
-assert not c['Kernel']['Quirks']['ForceSecureBootScheme'], 'x86legacy uses the native VM IMG4 scheme'
+assert c['Misc']['Security']['SecureBootModel'] == 'Disabled', 'Apple Secure Boot is disabled for Tahoe'
+assert not c['Kernel']['Quirks']['ForceSecureBootScheme'], 'Tahoe does not force a Secure Boot scheme'
 drivers = {d['Path']: d['Enabled'] for d in c['UEFI']['Drivers']}
 assert drivers.get('OpenPartitionDxe.efi'), 'APM installers require the partition driver'
 assert drivers.get('OpenHfsPlus.efi'), 'HFS+ installers require the filesystem driver'

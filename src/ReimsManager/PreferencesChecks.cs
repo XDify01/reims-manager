@@ -28,6 +28,11 @@ internal static class PreferencesChecks
         await Child(profile, "import-failure");
         await Child(profile, "after-import-failure");
 
+        string removal = Path.Combine(folder, "removed-vm-preferences");
+        Directory.CreateDirectory(removal);
+        await Child(removal, "write");
+        await Child(removal, "remove-registration");
+
         string firstSave = Path.Combine(folder, "first-save-preferences");
         Directory.CreateDirectory(firstSave);
         await Child(firstSave, "write");
@@ -55,6 +60,23 @@ internal static class PreferencesChecks
         string Engine(string name) => Path.Combine(profile, name);
         void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
         switch (mode) {
+            case "remove-registration":
+                var staleWindow = ManagerSettings.Load(out _);
+                staleWindow.VirtualMachines.Add(Vm("new-registration"));
+                staleWindow.Save();
+                settings.VirtualMachines.Remove(Vm("disconnected"));
+                settings.SelectedVm = "";
+                settings.Save();
+                staleWindow.Language = "en";
+                staleWindow.Save();
+                var afterRemoval = ManagerSettings.Load(out _);
+                Require(afterRemoval.VirtualMachines.SequenceEqual([Vm("first"), Vm("new-registration")]) &&
+                    afterRemoval.SelectedVm == "", "Removal did not persist or a stale window resurrected the VM");
+                staleWindow.RegisterVm(Vm("disconnected"));
+                staleWindow.Save();
+                Require(ManagerSettings.Load(out _).VirtualMachines.Contains(Vm("disconnected")),
+                    "An explicitly reopened VM could not be registered again");
+                break;
             case "write":
                 settings.EngineRoot = Engine("engine-one");
                 settings.QemuExecutable = Path.Combine(settings.EngineRoot, "bin", "qemu-system-x86_64.exe");

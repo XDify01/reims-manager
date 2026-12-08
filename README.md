@@ -112,3 +112,22 @@ unless you select it again. When the VM is fully stopped, use **Eject ISO** in
 Hardware settings and save the change to remove the saved ISO path. **Power
 off** uses the guest's ACPI power button, and **Restart** requests a VM reset
 after confirmation.
+
+### Windows VMs
+
+In Engine Setup, select the combined WINQ engine. Choose **+ → New VM →
+Windows** and select your Windows x86-64 installer ISO. You can also select the
+VirtIO Windows driver ISO and the Windows Venus driver ISO from their releases.
+The manager mounts them as separate read-only CD drives.
+
+In Windows Setup, use **Load driver** and select the VirtIO block storage
+driver (`viostor`) for your Windows version and architecture if the disk is
+missing. Install the VirtIO network and Venus graphics drivers inside Windows.
+Use guest test signing for the self-signed Venus drivers. The VM uses UEFI
+without Secure Boot or a virtual TPM. Use Windows installation media and a
+setup configuration that support that hardware.
+
+Keep the manager open through the first reboot. It relaunches the VM from the
+installed disk and keeps the driver CDs attached. To replace or eject a driver
+CD, fully stop the VM, edit or clear its path under **Hardware → Installer ISO
+media**, and apply the changes.

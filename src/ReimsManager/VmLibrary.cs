@@ -63,6 +63,54 @@ internal static class VmLibrary
         return Validate(file, value.GetProperty("name").GetString() ?? "", value.GetProperty("directory").GetString() ?? throw new InvalidDataException(UiText.T("VM のデータ保存先がありません。")));
     }
 
+    internal static void DeleteFiles(VmEntry entry, string engineRoot)
+    {
+        Services.AtomicFileStore.WithNamedMutex(
+            $"Local\\ReimsManager.VmMutation.{Services.AtomicFileStore.VmMutexIdentity(entry.Directory)}", 5000,
+            "Another VM operation is in progress. Wait for it to finish, then retry.",
+            () => {
+                var current = Open(entry.File);
+                if (!string.Equals(current.Directory, entry.Directory, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("The VM's data folder changed after it was selected.");
+
+                string folder = Path.TrimEndingDirectorySeparator(current.Directory);
+                string package = Path.GetDirectoryName(current.File)!;
+                if (SameOrInside(ManagerSettings.DataDirectory, folder) || SameOrInside(DefaultRoot, folder) ||
+                    (!string.IsNullOrWhiteSpace(engineRoot) && SameOrInside(Path.GetFullPath(engineRoot), folder)) ||
+                    (SameOrInside(package, folder) &&
+                     !string.Equals(Path.GetFileName(folder), Path.GetFileNameWithoutExtension(current.File), StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("The selected folder is shared or is not a dedicated VM package.");
+
+                var library = ManagerSettings.Load(out var warning);
+                if (warning is not null) throw new IOException("The current library could not be verified.");
+                foreach (string registered in library.VirtualMachines) {
+                    if (string.Equals(registered, current.File, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("The VM was registered again before its files could be deleted.");
+                    var other = Registered(registered);
+                    if (SameOrInside(Path.GetFullPath(other.File), folder) ||
+                        (other.Directory.Length > 0 && (SameOrInside(other.Directory, folder) || SameOrInside(folder, other.Directory))))
+                        throw new IOException("This VM shares its data folder with another library entry.");
+                }
+                for (DirectoryInfo? ancestor = new(folder); ancestor is not null; ancestor = ancestor.Parent) {
+                    if ((ancestor.Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("VM folders reached through a junction or symbolic link cannot be deleted here.");
+                }
+                Services.AtomicFileStore.AssertNoReparsePointsInTree(current.File);
+                Services.AtomicFileStore.AssertNoReparsePointsInTree(folder);
+                if (System.IO.Directory.EnumerateFiles(folder, "*.reimsvm", SearchOption.AllDirectories)
+                    .Any(file => !string.Equals(file, current.File, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException("The VM folder contains another VM descriptor.");
+                Services.AtomicFileStore.AssertVmStopped(folder);
+
+                System.IO.Directory.Delete(folder, recursive: true);
+                if (!SameOrInside(current.File, folder)) System.IO.File.Delete(current.File);
+            });
+    }
+
+    private static bool SameOrInside(string path, string folder) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     internal static VmEntry Create(string file, string directory)
     {
         var entry = Validate(file, Path.GetFileNameWithoutExtension(file), directory);

@@ -55,27 +55,27 @@ internal static partial class NativeVmControlService
     internal static async Task<string> PowerOffAsync(string vmDirectory, CancellationToken cancellation = default)
     {
         NativeGuestAndLaunchService.CancelColdRebootMonitor(vmDirectory);
-        bool linux = NativeLinuxProfile.IsLinux(vmDirectory);
-        if (!linux)
+        bool venus = NativeVenusProfile.IsVenus(vmDirectory);
+        if (!venus)
             await InvokeGuestControlAsync(vmDirectory, "-h", null, null, cancellation).ConfigureAwait(false);
-        return await StopVmAsync(vmDirectory, exitQemu: linux, force: false, cancellation).ConfigureAwait(false);
+        return await StopVmAsync(vmDirectory, exitQemu: venus, force: false, cancellation).ConfigureAwait(false);
     }
 
     internal static async Task<string> RestartAsync(string vmDirectory, CancellationToken cancellation = default)
     {
-        if (!NativeLinuxProfile.IsLinux(vmDirectory))
+        if (!NativeVenusProfile.IsVenus(vmDirectory))
             return await InvokeGuestControlAsync(vmDirectory, "-r", null, null, cancellation).ConfigureAwait(false);
         var (_, alive, port) = ReadLiveRuntime(vmDirectory);
         if (!alive) throw new InvalidOperationException("The recorded VM is no longer running.");
         using var _ = await QmpClient.ExecuteAsync(port, "system_reset", null, cancellation).ConfigureAwait(false);
-        return "Requested a Linux VM reset.";
+        return "Requested a VM reset.";
     }
 
     internal static async Task<string> ExitAsync(string vmDirectory, CancellationToken cancellation = default)
     {
         NativeGuestAndLaunchService.CancelColdRebootMonitor(vmDirectory);
         var (_, alive, port) = ReadLiveRuntime(vmDirectory);
-        if (alive && !NativeLinuxProfile.IsLinux(vmDirectory)) {
+        if (alive && !NativeVenusProfile.IsVenus(vmDirectory)) {
             string state = await QmpClient.QueryStatusAsync(port, cancellation).ConfigureAwait(false);
             if (state != "shutdown")
                 await InvokeGuestControlAsync(vmDirectory, "-h", null, null, cancellation).ConfigureAwait(false);

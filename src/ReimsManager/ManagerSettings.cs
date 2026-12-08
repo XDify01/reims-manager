@@ -27,6 +27,7 @@ internal sealed class ManagerSettings
     private string originalEngine = "", originalQemu = "";
     private string? originalSelection;
     private string originalLanguage = "auto";
+    private HashSet<string> originalVirtualMachines = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, bool> originalClipboard = new(StringComparer.OrdinalIgnoreCase);
     internal string? LastSaveWarning { get; private set; }
 
@@ -39,7 +40,8 @@ internal sealed class ManagerSettings
             EngineRoot = originalEngine = saved.EngineRoot;
             QemuExecutable = originalQemu = saved.QemuExecutable;
         }
-        VirtualMachines = VirtualMachines.Concat(saved.VirtualMachines).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        VirtualMachines = [..saved.VirtualMachines];
+        originalVirtualMachines = new(VirtualMachines, StringComparer.OrdinalIgnoreCase);
         ClipboardByVm = new(saved.ClipboardByVm, StringComparer.OrdinalIgnoreCase);
         originalClipboard = new(ClipboardByVm, StringComparer.OrdinalIgnoreCase);
         // The active VM and its selection baseline belong to this window.
@@ -49,6 +51,7 @@ internal sealed class ManagerSettings
     {
         originalEngine = EngineRoot; originalQemu = QemuExecutable; originalSelection = SelectedVm;
         originalLanguage = Language;
+        originalVirtualMachines = new(VirtualMachines, StringComparer.OrdinalIgnoreCase);
         originalClipboard = new(ClipboardByVm, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -101,6 +104,7 @@ internal sealed class ManagerSettings
             ClipboardByVm = new(ClipboardByVm, StringComparer.OrdinalIgnoreCase),
             originalEngine = originalEngine, originalQemu = originalQemu, originalSelection = originalSelection,
             originalLanguage = originalLanguage,
+            originalVirtualMachines = new(originalVirtualMachines, StringComparer.OrdinalIgnoreCase),
             originalClipboard = new(originalClipboard, StringComparer.OrdinalIgnoreCase)
         };
         foreach (var pair in imported.ClipboardByVm) candidate.ClipboardByVm.TryAdd(pair.Key, pair.Value);
@@ -132,6 +136,13 @@ internal sealed class ManagerSettings
         } finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
+    internal void RegisterVm(string file)
+    {
+        // Explicitly opening a descriptor can register it again after another window removed it.
+        originalVirtualMachines.Remove(file);
+        if (!VirtualMachines.Contains(file, StringComparer.OrdinalIgnoreCase)) VirtualMachines.Add(file);
+    }
+
     internal void Save()
     {
         LastSaveWarning = null;
@@ -159,14 +170,21 @@ internal sealed class ManagerSettings
             foreach (var pair in ClipboardByVm)
                 if (latest is null || !originalClipboard.TryGetValue(pair.Key, out bool previous) || pair.Value != previous)
                     clipboard[pair.Key] = pair.Value;
+            var currentVms = VirtualMachines.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IEnumerable<string> registrations = latest is null ? VirtualMachines
+                : latest.VirtualMachines.Except(originalVirtualMachines.Except(currentVms, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase)
+                    .Concat(VirtualMachines.Where(path => !originalVirtualMachines.Contains(path)));
             var merged = new ManagerSettings {
                 EngineRoot = !engineChanged && latest is not null ? latest.EngineRoot : EngineRoot,
                 QemuExecutable = !engineChanged && latest is not null ? latest.QemuExecutable : QemuExecutable,
                 SelectedVm = SelectedVm == originalSelection && latest is not null ? latest.SelectedVm : SelectedVm,
                 Language = Language == originalLanguage && latest is not null ? latest.Language : Language,
-                VirtualMachines = (latest?.VirtualMachines ?? []).Concat(VirtualMachines).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                VirtualMachines = registrations.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 ClipboardByVm = clipboard
             };
+            if (merged.SelectedVm is { Length: > 0 } selected &&
+                !merged.VirtualMachines.Contains(selected, StringComparer.OrdinalIgnoreCase))
+                merged.SelectedVm = "";
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
                 JsonSerializer.Serialize(stream, merged, new JsonSerializerOptions { WriteIndented = true });
                 if (stream.Length > MaximumBytes) throw new IOException(UiText.T("アプリ設定が保存可能なサイズを超えています。元の設定は保持しています。"));

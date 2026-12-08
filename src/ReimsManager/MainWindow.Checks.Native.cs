@@ -307,13 +307,18 @@ public partial class MainWindow
         }
         public void RequireRestored(nint window)
         {
-            if (FixtureGetAncestor(window, 2) != window || FixtureGetWindow(window, 4) != Owner ||
-                FixtureReadLong(window, -16) != Style || FixtureReadLong(window, -20) != ExStyle ||
-                !FixtureGetWindowRect(window, out var bounds) || !bounds.Equals(Bounds))
-                throw new Exception("Pop-out did not restore the exact original owner/style/exstyle/rectangle");
+            nint root = FixtureGetAncestor(window, 2), owner = FixtureGetWindow(window, 4);
+            nint style = FixtureReadLong(window, -16), exStyle = FixtureReadLong(window, -20);
+            if (!FixtureGetWindowRect(window, out var bounds)) throw new Exception("Restored fixture bounds could not be read");
+            if (root != window || owner != Owner || style != Style || exStyle != ExStyle || !bounds.Equals(Bounds))
+                throw new Exception($"Pop-out window state mismatch (saved show state {Placement.ShowCmd}). " +
+                    $"Root {root}/{window}, owner {owner}/{Owner}, style 0x{style:X}/0x{Style:X}, exstyle 0x{exStyle:X}/0x{ExStyle:X}, " +
+                    $"bounds {Describe(bounds)}/{Describe(Bounds)} (actual/expected).");
             var placement = new FixturePlacement { Length = (uint)Marshal.SizeOf<FixturePlacement>() };
-            if (!FixtureGetWindowPlacement(window, ref placement) || placement.ShowCmd != Placement.ShowCmd ||
-                !placement.NormalPosition.Equals(Placement.NormalPosition)) throw new Exception("Original normal placement/show state was not restored");
+            if (!FixtureGetWindowPlacement(window, ref placement)) throw new Exception("Restored fixture placement could not be read");
+            if (placement.ShowCmd != Placement.ShowCmd || !placement.NormalPosition.Equals(Placement.NormalPosition))
+                throw new Exception($"Pop-out placement mismatch (actual/expected). Show state {placement.ShowCmd}/{Placement.ShowCmd}, " +
+                    $"normal bounds {Describe(placement.NormalPosition)}/{Describe(Placement.NormalPosition)}.");
             nint region = FixtureCreateRectRgn(0, 0, 0, 0);
             if (region == 0) throw new Exception("Fixture comparison region could not be allocated");
             try {
@@ -322,6 +327,8 @@ public partial class MainWindow
                     throw new Exception("Pop-out did not restore the original window region");
             } finally { FixtureDeleteObject(region); }
         }
+        private static string Describe(FixtureRect rect) => $"[{rect.Left},{rect.Top},{rect.Right},{rect.Bottom}]";
+
         public void Restore(nint window)
         {
             FixtureWriteLong(window, -8, Owner); FixtureWriteLong(window, -16, Style); FixtureWriteLong(window, -20, ExStyle);

@@ -13,7 +13,8 @@ public partial class EngineSetupWindow : Window
     private readonly bool continueToVm;
     public string? InstalledDirectory { get; private set; }
 
-    private string CurrentLockFile => GoldenGateEngine?.IsChecked == true ? "golden-gate-engine-lock.json" : "engine-lock.json";
+    private string CurrentLockFile => WinQEngine?.IsChecked == true ? "winq-engine-lock.json"
+        : GoldenGateEngine?.IsChecked == true ? "golden-gate-engine-lock.json" : "engine-lock.json";
 
     internal static string DefaultDestination => DefaultDestinationForLock("engine-lock.json");
 
@@ -33,9 +34,12 @@ public partial class EngineSetupWindow : Window
         InitializeComponent();
         bool isGg = string.Equals(lockFile, "golden-gate-engine-lock.json", StringComparison.OrdinalIgnoreCase);
         GoldenGateEngine.IsChecked = isGg;
-        StandardEngine.IsChecked = !isGg;
+        bool isWinQ = string.Equals(lockFile, "winq-engine-lock.json", StringComparison.OrdinalIgnoreCase);
+        WinQEngine.IsChecked = isWinQ;
+        StandardEngine.IsChecked = !isGg && !isWinQ;
         StandardEngine.Checked += (_, _) => OnEngineFlavorChanged();
         GoldenGateEngine.Checked += (_, _) => OnEngineFlavorChanged();
+        WinQEngine.Checked += (_, _) => OnEngineFlavorChanged();
         string defaultDest = DefaultDestinationForLock(CurrentLockFile);
         Destination.Text = defaultDest;
         Existing.Checked += (_, _) => UpdateInstallLabel();
@@ -77,7 +81,7 @@ public partial class EngineSetupWindow : Window
     private void BrowseDestination(object sender, RoutedEventArgs e)
     {
         var dialog=new OpenFolderDialog { Title=Existing.IsChecked == true ? UiText.T("導入済みエンジンのフォルダー") : UiText.T("エンジンの親フォルダーを選択") };
-        if (dialog.ShowDialog(this)==true) Destination.Text=Existing.IsChecked == true ? dialog.FolderName : Path.Combine(dialog.FolderName,Path.GetFileName(DefaultDestination));
+        if (dialog.ShowDialog(this)==true) Destination.Text=Existing.IsChecked == true ? dialog.FolderName : Path.Combine(dialog.FolderName,Path.GetFileName(DefaultDestinationForLock(CurrentLockFile)));
     }
 
     private void BrowseArchive(object sender, RoutedEventArgs e)
@@ -100,7 +104,8 @@ public partial class EngineSetupWindow : Window
             if (Existing.IsChecked == true) {
                 Status.Text=UiText.T("導入済みのエンジンを検証しています…");
                 string prereqJson = await ReimsManager.Services.NativeStatusService.GetPrerequisitesJsonAsync(
-                    destination, Path.Combine(AppContext.BaseDirectory, "runtimes"), Math.Min(4, Environment.ProcessorCount), 4096, CancellationToken.None);
+                    destination, Path.Combine(AppContext.BaseDirectory, "runtimes"), Math.Min(4, Environment.ProcessorCount), 4096, CancellationToken.None,
+                    venus: WinQEngine.IsChecked == true);
                 var requirements = SetupRequirements.Parse(prereqJson);
                 var engine = requirements.Checks.FirstOrDefault(check => check.Id == "engine");
                 if (engine?.Ready != true) throw new IOException(engine?.Message ?? UiText.T("対応エンジンの検証結果を確認できません。"));

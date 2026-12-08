@@ -17,7 +17,7 @@ internal sealed record SetupRequirements(bool Ready, bool RestartRequired, Setup
         var checks = root.GetProperty("checks").EnumerateArray().Select(value => new SetupCheck(
             value.GetProperty("id").GetString() ?? "", value.GetProperty("label").GetString() ?? "",
             value.GetProperty("ready").GetBoolean(), !value.TryGetProperty("required", out var required) || required.GetBoolean(),
-            value.GetProperty("message").GetString() ?? "", value.TryGetProperty("action", out var action) ? action.GetString() : null)).ToArray();
+            UiText.T(value.GetProperty("message").GetString() ?? ""), value.TryGetProperty("action", out var action) ? action.GetString() : null)).ToArray();
         if (checks.Length == 0 || checks.Any(x => x.Id.Length == 0 || x.Label.Length == 0 || x.Action is not (null or "EnableWhpx" or "InstallUsbDk")))
             throw new InvalidDataException(UiText.T("必要条件の確認結果を読み込めません。対応する Manager を使ってください。"));
         var plan = root.GetProperty("plan");

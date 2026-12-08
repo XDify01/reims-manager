@@ -192,8 +192,8 @@
   <data name="macOS ユーザー名" xml:space="preserve">
     <value>macOS 사용자 이름</value>
   </data>
-  <data name="macOS 仮想マシン" xml:space="preserve">
-    <value>macOS 가상 머신</value>
+  <data name="仮想マシン" xml:space="preserve">
+    <value>가상 머신</value>
   </data>
   <data name="macOS 更新互換を設定" xml:space="preserve">
     <value>macOS 업데이트 호환 설정</value>
@@ -432,7 +432,7 @@
   <data name="仮想ディスク容量" xml:space="preserve">
     <value>가상 디스크 용량</value>
   </data>
-  <data name="仮想マシン" xml:space="preserve">
+  <data name="仮想マシンの一覧" xml:space="preserve">
     <value>가상 머신</value>
   </data>
   <data name="仮想マシンの名前" xml:space="preserve">
@@ -588,11 +588,11 @@
   <data name="新しい VM を作成するか、保存済みの VM を開いて始めましょう。" xml:space="preserve">
     <value>새 VM을 만들거나 저장된 VM을 열어 시작하세요.</value>
   </data>
-  <data name="新しい macOS VM を作成" xml:space="preserve">
-    <value>새 macOS VM 만들기</value>
+  <data name="新しい VM を作成" xml:space="preserve">
+    <value>새 VM 만들기</value>
   </data>
-  <data name="新しい macOS VM を作成… (Ctrl+N)" xml:space="preserve">
-    <value>새 macOS VM 만들기… (Ctrl+N)</value>
+  <data name="新しい VM を作成… (Ctrl+N)" xml:space="preserve">
+    <value>새 VM 만들기… (Ctrl+N)</value>
   </data>
   <data name="新規導入では未使用のフォルダー、再利用では導入済みエンジンのフォルダーを指定します。VM は別の保存先に作成します。" xml:space="preserve">
     <value>새로 설치할 때는 빈 폴더를, 재사용할 때는 기존 엔진 폴더를 지정하세요. VM은 별도 폴더에 생성됩니다.</value>

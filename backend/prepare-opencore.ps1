@@ -121,7 +121,7 @@ if ($ApplyBootProfile) {
     if ($LASTEXITCODE -ne 0) { throw 'Boot profile update failed; the original config is unchanged.' }
     Invoke-ReimsTool $validate @($candidate) | Out-Null
     Move-Item -LiteralPath $candidate -Destination $plist -Force
-    "起動項目を APFS / HFS に限定しました。変更前の設定: $backup"
+    "起動項目を APFS / HFS に限定し、Apple Secure Boot を無効にしました。変更前の設定: $backup"
 }
 if ($IdentityFile) {
     [void](Assert-ReimsArtifactPath $IdentityFile)

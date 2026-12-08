@@ -293,7 +293,7 @@ internal static partial class NativeOpenCoreService
         string engineRoot, string toolsRoot, string vmDirectory,
         int cpus, int memoryMiB, string resolution, string iso, string audio, bool microphone, string usbBackend,
         bool withInstaller, bool preserveNetwork, string network, string adapter, string guestHost, string physicalAdapter,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default, string? virtioIso = null, string? venusIso = null)
     {
         if (withInstaller && string.IsNullOrEmpty(iso))
             throw new InvalidOperationException("インストーラーを接続する場合は ISO を選択してください。");
@@ -309,6 +309,11 @@ internal static partial class NativeOpenCoreService
                     throw new InvalidOperationException("ホストの CPU / メモリ容量以内で設定してください。");
 
                 var savedConfig = AtomicFileStore.ReadVmConfig(vmDirectory);
+                bool windows = savedConfig["guest_os"]?.GetValue<string>() == "windows";
+                if ((virtioIso is not null || venusIso is not null) && !windows)
+                    throw new InvalidOperationException("Windows driver ISOs require a Windows VM.");
+                if (virtioIso is not null) virtioIso = NativeVenusProfile.ValidateDriverIso(virtioIso, "VirtIO Windows driver");
+                if (venusIso is not null) venusIso = NativeVenusProfile.ValidateDriverIso(venusIso, "Venus Windows driver");
                 string curUsb = savedConfig["usb_backend"]?.GetValue<string>() ?? "winusb";
                 if (usbBackend != curUsb && savedConfig["usb_devices"] is JsonArray usbArr && usbArr.Count > 0)
                     throw new InvalidOperationException("USB の転送方式を変更する前に、登録済み USB の自動接続を解除してください。変更を保存して VM を起動した後、新しい方式の一覧から選び直してください。");
@@ -318,8 +323,8 @@ internal static partial class NativeOpenCoreService
                     selectedNet = ResolveSavedNetworkObject(vmDirectory, savedConfig, network, adapter, guestHost, physicalAdapter);
 
                 string savedIso = savedConfig["iso"]?.GetValue<string>() ?? "";
-                if (NativeLinuxProfile.IsLinux(savedConfig) && !string.IsNullOrWhiteSpace(iso)) {
-                    iso = NativeLinuxProfile.ValidateInstaller(iso);
+                if (NativeVenusProfile.IsVenus(savedConfig) && !string.IsNullOrWhiteSpace(iso)) {
+                    iso = NativeVenusProfile.ValidateIso(iso, "installer");
                 } else if (!string.IsNullOrWhiteSpace(iso) &&
                     (!string.Equals(savedIso, iso, StringComparison.OrdinalIgnoreCase) ||
                      !File.Exists(Path.Combine(vmDirectory, "state", "media.json")))) {
@@ -331,6 +336,8 @@ internal static partial class NativeOpenCoreService
 
                 var config = AtomicFileStore.ReadVmConfig(vmDirectory);
                 config["iso"] = iso;
+                if (virtioIso is not null) config["virtio_iso"] = virtioIso;
+                if (venusIso is not null) config["venus_iso"] = venusIso;
                 config["cpus"] = cpus;
                 config["memory_mib"] = memoryMiB;
                 config["resolution"] = resolution;
@@ -888,7 +895,7 @@ internal static partial class NativeOpenCoreService
             await EnsureAppleAccountAndEthernetAsync(python, candidate, cancellation).ConfigureAwait(false);
             await NativeToolRunner.RunCheckedAsync(ocvalidate, [candidate], cancellation: cancellation).ConfigureAwait(false);
             File.Move(candidate, plist, overwrite: true);
-            outputMsg = $"起動項目を APFS / HFS に限定しました。変更前の設定: {backup}";
+            outputMsg = $"起動項目を APFS / HFS に限定し、Apple Secure Boot を無効にしました。変更前の設定: {backup}";
         }
 
         if (goldenGateProfile != "Keep") {
@@ -1160,42 +1167,32 @@ internal static partial class NativeOpenCoreService
         Directory.CreateDirectory(stateDir);
 
         string listing = await NativeToolRunner.RunCheckedAsync(sevenZip, ["l", "-slt", fullIso], timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
-        File.WriteAllText(Path.Combine(inspection, "contents.txt"), listing, AtomicFileStore.Utf8NoBom);
-        string[] paths = listing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(l => l.StartsWith("Path = ", StringComparison.Ordinal))
-            .Select(l => l[7..])
-            .ToArray();
-        string? verPath = paths.FirstOrDefault(p => Regex.IsMatch(p.Replace('\\', '/'), @"(^|/)System/Library/CoreServices/SystemVersion\.plist$"));
-        string? bootPath = paths.FirstOrDefault(p => Regex.IsMatch(p.Replace('\\', '/'), @"(^|/)System/Library/CoreServices/boot\.efi$"));
-        if (verPath is null || bootPath is null)
-            throw new InvalidDataException("No installer SystemVersion.plist and boot.efi found; media has not been prepared.");
+        string listingPath = Path.Combine(inspection, "contents.txt");
+        File.WriteAllText(listingPath, listing, AtomicFileStore.Utf8NoBom);
 
-        await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", $"-o{inspection}", fullIso, verPath, bootPath], timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
-        const string inspectPy = """
-            import json, pathlib, plistlib, struct, sys
-            image, folder = map(pathlib.Path, sys.argv[1:3])
-            with image.open('rb') as f:
-                header = f.read(1024)
-                f.seek(16 * 2048)
-                iso9660 = f.read(7)[1:6] == b'CD001'
-            if header[:2] == b'ER' and header[512:514] == b'PM':
-                kind, container = 'disk', 'APM/HFS+'
-            elif iso9660:
-                kind, container = 'cdrom', 'ISO9660'
-            else:
-                raise SystemExit('Unsupported media header; refusing to infer format from extension.')
-            version = plistlib.loads((folder / 'SystemVersion.plist').read_bytes())
-            b = (folder / 'boot.efi').read_bytes()
-            if b[:2] != b'MZ' or len(b) < 64:
-                raise SystemExit('boot.efi is not a PE image.')
-            off = struct.unpack_from('<I', b, 0x3c)[0]
-            if b[off:off+4] != b'PE\0\0' or struct.unpack_from('<H', b, off+4)[0] != 0x8664:
-                raise SystemExit('Installer boot.efi is not x86_64.')
-            print(json.dumps({'schema':1, 'path':str(image), 'bytes':image.stat().st_size,
-                'container':container, 'media_kind':kind, 'boot_architecture':'x86_64',
-                'product_version':version['ProductVersion'], 'product_build':version['ProductBuildVersion']}))
-            """;
-        string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", "-", fullIso, inspection], stdinText: inspectPy, cancellation: cancellation).ConfigureAwait(false);
+        const string bootSuffix = "/System/Library/CoreServices/boot.efi";
+        var files = Regex.Split(listing, @"\r?\n\r?\n").Select(record => {
+            string[] fields = record.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+            string path = fields.FirstOrDefault(line => line.StartsWith("Path = ", StringComparison.Ordinal))?[7..] ?? "";
+            string size = fields.FirstOrDefault(line => line.StartsWith("Size = ", StringComparison.Ordinal))?[7..] ?? "";
+            return (Path: path, Normalized: "/" + path.Replace('\\', '/'), Nonempty: long.TryParse(size, out long bytes) && bytes > 0);
+        }).ToArray();
+        var pair = (
+            from boot in files
+            where boot.Normalized.EndsWith(bootSuffix, StringComparison.OrdinalIgnoreCase)
+            let versionPath = boot.Normalized[..^"boot.efi".Length] + "SystemVersion.plist"
+            from version in files
+            where version.Nonempty && version.Normalized.Equals(versionPath, StringComparison.OrdinalIgnoreCase)
+            orderby boot.Nonempty descending
+            select (Boot: boot.Path, Version: version.Path)
+        ).FirstOrDefault();
+        if (pair.Boot is null)
+            throw new InvalidDataException($"7-Zip found no boot.efi and nonempty SystemVersion.plist pair in the same installer volume. Image listing: {listingPath}");
+
+        await NativeToolRunner.RunCheckedAsync(sevenZip, ["e", "-y", "-spd", $"-o{inspection}", "--", fullIso, pair.Version, pair.Boot],
+            timeoutMs: 120_000, cancellation: cancellation).ConfigureAwait(false);
+        string inspectPy = NativeStatusService.ResolveScriptAssetPath("opencore/installer-media.py");
+        string mediaJson = await NativeToolRunner.RunCheckedAsync(python, ["-X", "utf8", inspectPy, fullIso, inspection], cancellation: cancellation).ConfigureAwait(false);
         var mediaObj = JsonNode.Parse(mediaJson)!.AsObject();
         mediaObj["last_write_ticks"] = modified;
         isoFile.Refresh();

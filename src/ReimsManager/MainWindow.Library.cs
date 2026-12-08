@@ -32,7 +32,7 @@ public partial class MainWindow
     {
         int existing = machines.FindIndex(x => string.Equals(x.File, entry.File, StringComparison.OrdinalIgnoreCase));
         if (existing < 0) machines.Add(entry); else machines[existing] = entry;
-        settings.VirtualMachines = settings.VirtualMachines.Append(entry.File).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        settings.RegisterVm(entry.File);
         bool saved = SavePreferences();
         LibrarySearch.Clear();
         UpdateLibraryView();
@@ -157,7 +157,8 @@ public partial class MainWindow
                 ggEngineRoot = ResolveOrInstallGoldenGateEngineRoot(autoInstall: true);
                 if (ggEngineRoot is null) return;
                 if (!HasEngine) ConfigureEngine(ggEngineRoot);
-            } else if (!HasEngine && !SelectSetupEngine(continueToVm: true)) {
+            } else if (!HasEngine && !SelectSetupEngine(continueToVm: true,
+                    lockFile: request.GuestOs is "windows" or "linux" ? "winq-engine-lock.json" : "engine-lock.json")) {
                 return;
             }
         } catch (Exception error) { ShowError(error.Message); return; }
@@ -178,9 +179,11 @@ public partial class MainWindow
                 }
             }
 
-            if (request.Linux)
-                await Services.NativeLinuxProfile.RequireVenusAsync(
+            if (request.GuestOs is "linux" or "windows") {
+                await Services.NativeVenusProfile.RequireVenusAsync(
                     settings.EngineRoot, Services.NativeToolRunner.ResolveEngineTool(settings.EngineRoot, "qemu"), statusCancellation.Token);
+                Services.NativeStatusService.VerifyEnginePackage(settings.EngineRoot, venus: true);
+            }
 
             var entry = VmLibrary.Create(request.Vm.File, request.Vm.Directory);
             hardwareDirty = identityDirty = false;
@@ -202,7 +205,9 @@ public partial class MainWindow
                 setupArgs.Add("-Iso");
                 setupArgs.Add(request.Installer);
             }
-            if (request.Linux) setupArgs.Add("-Linux");
+            if (request.GuestOs == "linux") setupArgs.Add("-Linux");
+            if (request.GuestOs == "windows")
+                setupArgs.AddRange(["-Windows", "-VirtioIso", request.VirtioIso, "-VenusIso", request.VenusIso]);
             if (request.GoldenGateProfile) setupArgs.Add("-GoldenGateProfile");
             if (!string.IsNullOrWhiteSpace(ggEngineRoot)) {
                 setupArgs.Add("-EngineRootOverride");
@@ -215,7 +220,7 @@ public partial class MainWindow
                 if (request.GoldenGateProfile && entry == selectedEntry && currentState == "running" && !closing)
                     _ = MonitorGoldenGateSetupAssistantAsync(entry, statusCancellation.Token);
             } else {
-                StatusDetail.Text = request.Linux ? "Linux VM prepared. Start it to boot from the installer ISO." : UiText.T("VM の準備ができました。上の「起動」から macOS のインストール・起動を始められます。");
+                StatusDetail.Text = request.GuestOs is "linux" or "windows" ? "VM prepared. Start it to boot from the installer ISO." : UiText.T("VM の準備ができました。上の「起動」から macOS のインストール・起動を始められます。");
                 UpdatePowerControls();
             }
         } catch (Exception error) { ShowError(error.Message); }
@@ -313,7 +318,7 @@ public partial class MainWindow
         SetupRequirements? requirements = null;
         try {
             string[] args = ["-Cpus", cpus.ToString(), "-MemoryMiB", memory.ToString()];
-            if (IsLinuxVm) args = [..args, "-Linux"];
+            if (IsVenusVm) args = [..args, IsWindowsVm ? "-Windows" : "-Linux"];
             requirements = SetupRequirements.Parse(await Execute("GetPrerequisites", args, cancellation: statusCancellation.Token));
         } catch (Exception error) { ShowError(UiText.T("自動起動を保留しました。必要条件を確認してから起動してください。\n") + error.Message); }
         finally { busy = false; UpdatePowerControls(); }
@@ -381,17 +386,65 @@ public partial class MainWindow
             ShowError(UiText.T("実行中または一時停止中の VM は一覧から削除できません。先に完全終了してください。"));
             return;
         }
-        if (!DiscardPendingChanges()) return;
-        if (!Confirm(UiText.Format($"「{entry.Name}」をライブラリの一覧から削除しますか？\n（VM フォルダーや仮想ディスクなどのファイルは削除しません）")))
+        if (!DiscardPendingChanges() || !RestoreSettingsDrafts()) return;
+        bool canDelete = entry.IsAvailable && Directory.Exists(entry.Directory) &&
+            currentState is "stopped" or "unprepared";
+        var delete = new CheckBox {
+            Content = UiText.T("Also permanently delete VM files"), IsEnabled = canDelete,
+            Margin = new Thickness(0, 12, 0, 6)
+        };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var cancel = new Button { Content = UiText.T("キャンセル"), IsCancel = true, MinWidth = 90 };
+        var remove = new Button { Content = UiText.T("Remove from Library"), MinWidth = 120, Margin = new Thickness(8, 0, 0, 0) };
+        actions.Children.Add(cancel);
+        actions.Children.Add(remove);
+        var content = new StackPanel { Margin = new Thickness(20) };
+        content.Children.Add(new TextBlock {
+            Text = UiText.Format($"Remove “{entry.Name}” from the library?"), TextWrapping = TextWrapping.Wrap
+        });
+        content.Children.Add(delete);
+        content.Children.Add(new TextBlock {
+            Text = canDelete ? entry.Directory : UiText.T("File deletion requires an accessible, fully stopped VM."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
+        });
+        content.Children.Add(actions);
+        var dialog = new Window {
+            Title = UiText.T("Remove from Library"), Owner = this, Content = content, Width = 480,
+            SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
+        };
+        delete.Checked += (_, _) => remove.Content = UiText.T("Remove and Delete Files");
+        delete.Unchecked += (_, _) => remove.Content = UiText.T("Remove from Library");
+        remove.Click += (_, _) => dialog.DialogResult = true;
+        if (dialog.ShowDialog() != true) return;
+
+        var registrations = settings.VirtualMachines;
+        string? selection = settings.SelectedVm;
+        settings.VirtualMachines = registrations
+            .Where(path => !string.Equals(path, entry.File, StringComparison.OrdinalIgnoreCase)).ToList();
+        settings.SelectedVm = "";
+        if (!SavePreferences()) {
+            settings.VirtualMachines = registrations;
+            settings.SelectedVm = selection;
             return;
-        settings.VirtualMachines = settings.VirtualMachines
-            .Where(path => !string.Equals(path, entry.File, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (string.Equals(settings.SelectedVm, entry.File, StringComparison.OrdinalIgnoreCase))
-            settings.SelectedVm = "";
-        SavePreferences();
+        }
+
+        Exception? deletionError = null;
+        if (delete.IsChecked == true) {
+            busy = true;
+            UpdatePowerControls();
+            try {
+                await Task.Run(() => VmLibrary.DeleteFiles(entry, settings.EngineRoot));
+            } catch (Exception error) {
+                deletionError = error;
+            } finally { busy = false; }
+        }
+        selectedEntry = null;
+        ResetVmContext();
         LoadLibrary();
         await RefreshState();
+        if (deletionError is not null)
+            ShowError(UiText.Format($"Removed from the library. File deletion did not complete for {entry.Directory}. {deletionError.Message}"));
     }
 
     private void ShowPowerMenu(object sender, RoutedEventArgs e)

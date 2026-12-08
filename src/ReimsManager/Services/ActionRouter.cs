@@ -119,7 +119,7 @@ internal static class ActionRouter
         Action<int, string>? onProgress,
         CancellationToken cancellation)
     {
-        if (hasVm && VmActionPolicy.IsMacOsOnly(action) && NativeLinuxProfile.IsLinux(vmDirectory))
+        if (hasVm && VmActionPolicy.IsMacOsOnly(action) && NativeVenusProfile.IsVenus(vmDirectory))
             throw new NotSupportedException("This action is available for macOS guests.");
 
         switch (action) {
@@ -135,7 +135,7 @@ internal static class ActionRouter
                     GetIntArg(arguments, "-MemoryMiB", 8192),
                     cancellation,
                     allowDeferredEngine: HasSwitch(arguments, "-AllowDeferredEngine"),
-                    linux: HasSwitch(arguments, "-Linux"));
+                    venus: HasSwitch(arguments, "-Linux") || HasSwitch(arguments, "-Windows"));
             case "GetIdentity":
                 return Task.Run(() => {
                     var id = NativeOpenCore.ReadIdentity(engineRoot, vmDirectory);
@@ -184,10 +184,12 @@ internal static class ActionRouter
             case "CollectLogs":
                 return NativeStorageService.CollectLogsAsync(engineRoot, hasVm ? vmDirectory : "", !HasSwitch(arguments, "-NoScreenshot"), HasSwitch(arguments, "-Zip"), cancellation);
             case "Setup":
-                if (HasSwitch(arguments, "-Linux"))
-                    return NativeLinuxProfile.SetupAsync(engineRoot, vmDirectory, GetArg(arguments, "-Iso"),
+                if (HasSwitch(arguments, "-Linux") || HasSwitch(arguments, "-Windows"))
+                    return NativeVenusProfile.SetupAsync(engineRoot, vmDirectory, GetArg(arguments, "-Iso"),
                         GetIntArg(arguments, "-DiskGiB", 64), GetIntArg(arguments, "-Cpus", 4),
-                        GetIntArg(arguments, "-MemoryMiB", 4096), cancellation);
+                        GetIntArg(arguments, "-MemoryMiB", 4096), cancellation,
+                        windows: HasSwitch(arguments, "-Windows"),
+                        virtioIso: GetArg(arguments, "-VirtioIso"), venusIso: GetArg(arguments, "-VenusIso"));
                 return NativeOpenCoreService.SetupVmAsync(
                     engineRoot,
                     toolsRoot,
@@ -271,12 +273,14 @@ internal static class ActionRouter
                 string guestHost = GetArg(arguments, "-GuestHost");
                 string adapter = GetArg(arguments, "-Adapter");
 
-                if (NativeVmControlService.CanHandleSetHardwareNatively(vmDirectory, iso, preserveNet, network, physicalAdapter)) {
+                string? virtioIso = HasSwitch(arguments, "-VirtioIso") ? GetArg(arguments, "-VirtioIso") : null;
+                string? venusIso = HasSwitch(arguments, "-VenusIso") ? GetArg(arguments, "-VenusIso") : null;
+                if (virtioIso is null && venusIso is null && NativeVmControlService.CanHandleSetHardwareNatively(vmDirectory, iso, preserveNet, network, physicalAdapter)) {
                     return NativeVmControlService.SetHardwareSimpleAsync(
                         vmDirectory, cpus, memoryMiB, resolution, audio, microphone, usbBackend, withInstaller, preserveNet, guestHost, cancellation);
                 }
                 return NativeOpenCoreService.SetHardwareWithIsoOrBridgeAsync(
-                    engineRoot, toolsRoot, vmDirectory, cpus, memoryMiB, resolution, iso, audio, microphone, usbBackend, withInstaller, preserveNet, network, adapter, guestHost, physicalAdapter, cancellation);
+                    engineRoot, toolsRoot, vmDirectory, cpus, memoryMiB, resolution, iso, audio, microphone, usbBackend, withInstaller, preserveNet, network, adapter, guestHost, physicalAdapter, cancellation, virtioIso, venusIso);
             }
             case "SetNetwork":
                 return NativeOpenCoreService.SetNetworkAsync(

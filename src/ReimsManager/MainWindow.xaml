@@ -187,7 +187,7 @@
                 <Button.ContextMenu>
                   <ContextMenu>
                     <MenuItem Header="{local:Loc 'Golden Gate セットアップマネージャー…'}" Click="NewGoldenGateVm"/>
-                    <MenuItem Header="{local:Loc '新しい macOS VM を作成… (Ctrl+N)'}" Click="NewVm"/>
+                    <MenuItem Header="{local:Loc '新しい VM を作成… (Ctrl+N)'}" Click="NewVm"/>
                     <MenuItem Header="{local:Loc '保存済みの VM (.reimsvm) を開く… (Ctrl+O)'}" Click="OpenVm"/>
                     <MenuItem Header="{local:Loc '既存の仮想ディスクを取り込む…'}" Click="ImportVm"/>
                     <Separator/>
@@ -292,7 +292,7 @@
                   <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="{local:Loc 'macOS 仮想マシン'}" Style="{StaticResource PageHeading}"/>
+                  <TextBlock Text="{local:Loc '仮想マシンの一覧'}" Style="{StaticResource PageHeading}"/>
                   <TextBlock Text="{local:Loc '新しい VM を作成するか、保存済みの VM を開いて始めましょう。'}" Style="{StaticResource MutedText}" Margin="0,3,0,0"/>
                 </StackPanel>
               </StackPanel>
@@ -327,7 +327,7 @@
                   </Border>
                   <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.6"/>
                   <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{local:Loc '新しい macOS VM を作成'}" Style="{StaticResource SettingTitle}"/>
+                    <TextBlock Text="{local:Loc '新しい VM を作成'}" Style="{StaticResource SettingTitle}"/>
                     <TextBlock x:Name="NewVmWelcomeDescription" Style="{StaticResource SettingDesc}"/>
                   </StackPanel>
                 </DockPanel>
@@ -496,7 +496,7 @@
                 <TabItem Header="{local:Loc '概要'}">
                   <ScrollViewer x:Name="OverviewScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel HorizontalAlignment="Stretch">
-                      <!-- Inline Setup Card (Unprepared VM Only) -->
+                      <!-- Inline Setup Card for unprepared macOS VMs -->
                       <Border x:Name="SetupCard" Style="{StaticResource WorkCard}" Visibility="Collapsed" Margin="0,0,0,16">
                         <StackPanel>
                           <TextBlock Text="{local:Loc '初期セットアップ'}" Style="{StaticResource CardTitle}"/>
@@ -587,7 +587,7 @@
                         <TextBlock Text="{local:Loc 'クイック操作'}" Style="{StaticResource SectionHeading}" Margin="2,0,0,8"/>
 
                         <!-- Row 1: Clipboard Auto-Sharing -->
-                        <Border Style="{StaticResource SettingRowCard}">
+                        <Border x:Name="OverviewClipboardCard" Style="{StaticResource SettingRowCard}">
                           <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                               <Button x:Name="CopyToGuestButton" Content="{local:Loc 'Win → Mac'}" Tag="Clipboard" Click="CopyToGuest" Style="{StaticResource CompactButton}" Margin="0,0,6,0"/>
@@ -726,7 +726,7 @@
                               <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10.5" VerticalAlignment="Center" Margin="8,0,0,0" Opacity="0.6"/>
                               <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{local:Loc '詳細・診断ログ'}" Style="{StaticResource SettingTitle}" FontSize="13.5"/>
-                                <TextBlock Text="{local:Loc 'SMBIOS・OpenCore・ログ'}" Style="{StaticResource SettingDesc}" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                <TextBlock x:Name="OverviewAdvancedDescription" Text="{local:Loc 'SMBIOS・OpenCore・ログ'}" Style="{StaticResource SettingDesc}" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                               </StackPanel>
                             </DockPanel>
                           </Button>
@@ -1064,7 +1064,7 @@
                               </DockPanel>
                             </Border>
 
-                            <Border Style="{StaticResource SettingRowCard}">
+                            <Border x:Name="BootResolutionCard" Style="{StaticResource SettingRowCard}">
                               <DockPanel>
                                 <ComboBox x:Name="Resolution" DockPanel.Dock="Right" Width="150" VerticalAlignment="Center" Margin="16,0,0,0" SelectionChanged="OverviewResolutionChanged">
                                   <ComboBoxItem Content="1280x720"/>
@@ -1111,6 +1111,18 @@
                                     <Button x:Name="HardwareIsoEjectButton" DockPanel.Dock="Right" Content="Eject ISO" Click="EjectHardwareIso" Margin="8,0,0,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="HardwareIsoPath" AutomationProperties.Name="{local:Loc 'ハードウェア ISO パス'}"/>
                                   </DockPanel>
+                                  <StackPanel x:Name="HardwareDriverMedia" Visibility="Collapsed">
+                  <TextBlock Text="VirtIO Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Virtio" Click="BrowseHardwareDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="HardwareVirtioIso" AutomationProperties.Name="VirtIO Windows driver ISO"/>
+                  </DockPanel>
+                  <TextBlock Text="Venus Windows driver ISO" Style="{StaticResource FieldLabel}" Margin="0,8,0,4"/>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{local:Loc '参照…'}" Tag="Venus" Click="BrowseHardwareDriverIso" Margin="8,0,0,0"/>
+                    <TextBox x:Name="HardwareVenusIso" AutomationProperties.Name="Venus Windows driver ISO"/>
+                  </DockPanel>
+                                  </StackPanel>
                                 </StackPanel>
                               </Border>
                             </Expander>
@@ -1351,28 +1363,30 @@
                               </StackPanel>
                             </Border>
 
-                            <TextBlock Text="{local:Loc 'SSH ペアリング'}" Style="{StaticResource SectionHeading}"/>
+                            <StackPanel x:Name="SshPairingPanel">
+                              <TextBlock Text="{local:Loc 'SSH ペアリング'}" Style="{StaticResource SectionHeading}"/>
 
-                            <Border Style="{StaticResource SettingRowCard}">
-                              <Grid>
-                                <Grid.ColumnDefinitions>
-                                  <ColumnDefinition Width="160"/>
-                                  <ColumnDefinition Width="10"/>
-                                  <ColumnDefinition Width="*"/>
-                                  <ColumnDefinition Width="10"/>
-                                  <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                  <TextBlock Text="{local:Loc 'macOS ユーザー名'}" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                  <TextBox x:Name="GuestUser" AutomationProperties.Name="{local:Loc 'macOS ユーザー名'}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                  <TextBlock Text="{local:Loc 'SSH 鍵の指紋 (SHA256:...)'}" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                                  <TextBox x:Name="Fingerprint" AutomationProperties.Name="{local:Loc 'SSH 指紋'}"/>
-                                </StackPanel>
-                                <Button Grid.Column="4" Content="{local:Loc 'ペアリング'}" Tag="Pair" Click="Pair" VerticalAlignment="Bottom" Style="{StaticResource PrimaryButton}"/>
-                              </Grid>
-                            </Border>
+                              <Border Style="{StaticResource SettingRowCard}">
+                                <Grid>
+                                  <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                  </Grid.ColumnDefinitions>
+                                  <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{local:Loc 'macOS ユーザー名'}" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="GuestUser" AutomationProperties.Name="{local:Loc 'macOS ユーザー名'}"/>
+                                  </StackPanel>
+                                  <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{local:Loc 'SSH 鍵の指紋 (SHA256:...)'}" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="Fingerprint" AutomationProperties.Name="{local:Loc 'SSH 指紋'}"/>
+                                  </StackPanel>
+                                  <Button Grid.Column="4" Content="{local:Loc 'ペアリング'}" Tag="Pair" Click="Pair" VerticalAlignment="Bottom" Style="{StaticResource PrimaryButton}"/>
+                                </Grid>
+                              </Border>
+                            </StackPanel>
                           </StackPanel>
                         </ScrollViewer>
                       </TabItem>
@@ -1425,7 +1439,7 @@
                               </Border>
                             </Expander>
 
-                            <Border Style="{StaticResource SettingRowCard}">
+                            <Border x:Name="OpenCoreMaintenanceCard" Style="{StaticResource SettingRowCard}">
                               <StackPanel>
                                 <TextBlock Text="{local:Loc 'OpenCore・互換性メンテナンス'}" Style="{StaticResource SettingTitle}" Margin="0,0,0,10"/>
                                 <WrapPanel>
